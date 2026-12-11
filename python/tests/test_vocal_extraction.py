@@ -23,6 +23,28 @@ class VocalExtractionTests(TestCase):
         self.enterContext(patch.object(main, "LIBRARY_ROOT", root))
         self.enterContext(patch.object(lyrics_sync, "status", return_value={"ready": True}))
 
+    def test_legacy_timings_refresh_on_play_but_transcribed_text_remains_editable(self):
+        cached = {"alignment_method": "whisperx-recognized-vocals", "source": "transcription",
+                  "lines": [{"text": "Heard words", "start": 0.0, "end": 1.0}]}
+        path = lyrics_sync.result_path(self.folder)
+        path.parent.mkdir()
+        path.write_text(json.dumps(cached))
+        song = main.library()[0]
+        self.assertEqual(song["lyrics"], "Heard words")
+        self.assertIsNone(song["timed_lyrics"])
+        with patch.object(main.manager, "list", return_value=[]), patch.object(main.manager, "submit") as submit:
+            main.ensure_song_lyrics("track")
+            submit.assert_called_once()
+            cached["timing_version"] = lyrics_sync.TIMING_VERSION
+            path.write_text(json.dumps(cached))
+            self.assertIsNone(main.ensure_song_lyrics("track")["job"])
+            submit.assert_called_once()
+
+    def test_unmatched_written_lines_keep_their_own_translation(self):
+        payload = {"source": "written", "lines": [{"index": 2, "text": "second"}]}
+        lyrics_sync.attach_translations(payload, "one\ntwo")
+        self.assertEqual("two", payload["lines"][0]["translation"])
+
     def test_auto_and_manual_coalesce_and_cached_silence_is_complete(self):
         job = Job("job", "lyrics_sync", {"folder": "track"})
         with patch.object(main.manager, "submit", return_value=job) as submit:

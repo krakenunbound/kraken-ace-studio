@@ -1,16 +1,12 @@
-import type { TimedLyricLine, TimedLyrics, TimedWord } from "./api";
-
-function displayWords(line: TimedLyricLine): TimedWord[] {
-  if (line.words?.length) return line.words;
-  const words = line.text.trim().split(/\s+/).filter(Boolean);
-  const span = Math.max(0.18, line.end - line.start);
-  return words.map((text, index) => ({ text, start: line.start + (span * index / words.length), end: index === words.length - 1 ? line.end : line.start + (span * (index + 1) / words.length) }));
-}
+import type { TimedLyrics } from "./api";
 
 export default function KaraokeLyrics({ lyrics, currentTime }: { lyrics?: TimedLyrics | null; currentTime: number }) {
   const lines = lyrics?.lines ?? [];
   if (!lines.length) return null;
-  const performingIndex = lines.findIndex((line) => currentTime >= line.start - 0.12 && currentTime <= line.end + 0.16);
+  if (currentTime < lines[0].start) {
+    return <section className="karaoke karaoke-intro" aria-label="Synchronized lyrics">Waiting for vocals</section>;
+  }
+  const performingIndex = lines.findIndex((line) => currentTime >= line.start && currentTime < line.end);
   let focusIndex = performingIndex;
   if (focusIndex < 0) {
     const upcoming = lines.findIndex((line) => line.start > currentTime);
@@ -20,11 +16,11 @@ export default function KaraokeLyrics({ lyrics, currentTime }: { lyrics?: TimedL
   return <section className="karaoke" aria-label="Synchronized lyrics">
     <div className="karaoke-focus" aria-hidden="true" />
     <div className="karaoke-track" style={{ transform: `translateY(${104 - focusIndex * lineHeight}px)` }}>
-      {lines.map((line, index) => <div className={`karaoke-line ${index === performingIndex ? "active" : currentTime > line.end + 0.16 ? "past" : "future"}`} key={`${line.index}-${line.start}`}>
-        <div className="karaoke-original">{displayWords(line).map((word, wordIndex) => {
+      {lines.map((line, index) => <div className={`karaoke-line ${index === performingIndex ? "active" : currentTime >= line.end ? "past" : "future"}`} key={`${line.index}-${line.start}`}>
+        <div className="karaoke-original">{line.words?.length ? line.words.map((word, wordIndex, words) => {
           const state = currentTime >= word.end ? "sung" : currentTime >= word.start ? "singing" : "waiting";
-          return <span className={state} key={`${word.start}-${wordIndex}`}>{word.text}{wordIndex < displayWords(line).length - 1 ? " " : ""}</span>;
-        })}</div>
+          return <span className={state} key={`${word.start}-${wordIndex}`}>{word.text}{wordIndex < words.length - 1 ? " " : ""}</span>;
+        }) : line.text}</div>
         {line.translation && <div className="karaoke-translation">{line.translation}</div>}
       </div>)}
     </div>

@@ -590,7 +590,7 @@ def library() -> list[dict]:
                     "cover_url": f"/api/library/{quote(manifest.parent.name, safe='')}/{quote(item['cover'], safe='')}?v={(manifest.parent / item['cover']).stat().st_mtime_ns}" if item.get("cover") and (manifest.parent / item["cover"]).is_file() else None,
                     "lyrics": lyrics_sync.visible_lyrics(item, timed),
                     "lyrics_language": item.get("lyrics_language") or (timed or {}).get("language") or "en",
-                    "timed_lyrics": timed,
+                    "timed_lyrics": lyrics_sync.playback_timing(timed),
                 })
         except (OSError, json.JSONDecodeError): pass
     return sorted(items, key=lambda item: item.get("created_at", ""), reverse=True)
@@ -887,7 +887,7 @@ def get_library(): return {"items": library()}
 @app.get("/api/library/{folder}/timed-lyrics")
 def get_timed_lyrics(folder: str):
     song_dir = resolve_song_folder(folder)
-    payload = lyrics_sync.load(song_dir)
+    payload = lyrics_sync.playback_timing(lyrics_sync.load(song_dir))
     if not payload or not payload.get("lines"):
         raise HTTPException(404, "This song does not have synchronized lyrics yet")
     return payload
@@ -1685,7 +1685,7 @@ def queue_song_lyrics(song_dir: Path, metadata: dict, *, automatic: bool):
         return None
     with manager.lock:
         if automatic:
-            timed = lyrics_sync.load(song_dir)
+            timed = lyrics_sync.playback_timing(lyrics_sync.load(song_dir))
             if timed and (timed.get("lines") or (timed.get("source") == "transcription" and timed.get("lines") == [])):
                 return None
         for existing in manager.list():

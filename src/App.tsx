@@ -485,6 +485,7 @@ export default function App() {
   const activeJobs = useMemo(() => status?.jobs.filter((item) => ["queued", "running"].includes(item.status)).length ?? 0, [status]);
   const selectedSong = songs.find((song) => song.id === selectedSongId) ?? null;
   const activeEditorSong = editorSong ? (songs.find((song) => song.id === editorSong.id) ?? editorSong) : null;
+  const cancellableGeneration = generationJob && ["queued", "running"].includes(generationJob.status) ? generationJob : null;
   const displayJob = utilityJob && ["queued", "running"].includes(utilityJob.status) ? utilityJob : generationJob ?? utilityJob;
   const activePlaylist = playlists.find((item) => item.id === activePlaylistId) ?? null;
   const activeWorkspace = workspaces.find((item) => item.id === activeWorkspaceId) ?? null;
@@ -1033,8 +1034,6 @@ export default function App() {
           <button type="button" className={createMode === "custom" ? "active" : ""} disabled={Boolean(createStage)} onClick={() => { setCreateMode("custom"); localStorage.setItem("ace-create-mode", "custom"); }}>Custom</button>
         </nav>
         {createMode === "custom" && <><div className="eyebrow">CREATE</div><h1>Make a full song</h1></>}
-        {generationJob && <div className={`job-banner create-job-banner ${generationJob.status}`}><div><strong>{generationJob.phase}</strong><span>{generationJob.error || timingLabel(generationJob)}</span></div><div className="progress"><i style={{ width: `${Math.round(generationJob.progress * 100)}%` }} /></div>{["queued", "running"].includes(generationJob.status) && <button className="danger" onClick={() => void cancelJob(generationJob.id)}>Cancel</button>}</div>}
-        {studioView === "create" && generationJob?.kind === "flash" && (generationJob.status === "running" || (generationJob.status === "succeeded" && previewActive)) && <FlashPreview key={generationJob.id} job={generationJob} onListening={active => { previewActiveRef.current = active; setPreviewActive(active); }} />}
         {createMode === "easy" && <EasyCreate
           templates={Object.entries(STYLE_PRESETS).map(([name, preset]) => ({ name, art: TEMPLATE_ART[name], genre: preset.genre, mood: preset.mood, caption: preset.caption }))}
           writingConfigured={writerReady}
@@ -1091,12 +1090,19 @@ export default function App() {
             {!instrumental ? <><label>Lyrics<div className="lyrics-toolbar"><div className="lyric-direction-pills"><span>Insert:</span>{["Verse 1 - Female Lead", "Verse 2 - Male Lead", "Chorus - Duet", "Guitar Solo", "Outro"].map((tag) => <button type="button" key={tag} onClick={() => insertLyricDirection(tag)}>{tag}</button>)}</div><div className="lyric-ai-actions"><button type="button" className="lyric-ai-button" title={writingConfigured ? (writingEnabled ? "Rewrite the current lyrics" : "Uses your Writing key (turns Enable on)") : "Save a Writing key in KEYS first"} disabled={!lyrics.replace(/\[[^\]]+\]/g, "").trim()} onClick={() => openLyricAssist("create", "optimize")}>Optimize</button><button type="button" className="lyric-ai-button generate" title={writingConfigured ? "Write title, style prompt, and lyrics from one idea" : "Save a Writing key in KEYS first"} onClick={() => openLyricAssist("create", "generate")}>Write song</button><button type="button" className="prepare-lyrics-button" disabled={!lyrics.trim()} onClick={formatCurrentLyrics}>↻ Prepare pasted lyrics</button><button type="button" className="field-clear-button" disabled={!lyrics.trim() && !englishTranslation.trim()} onClick={() => { setLyrics(DEFAULT_LYRICS); setEnglishTranslation(""); }}>Clear lyrics</button></div></div><textarea ref={lyricsField} value={lyrics} onChange={(event) => setLyrics(event.target.value)} rows={18} placeholder="[Verse]\nWords to sing…" /><small>Write each chorus in full. Add vocal or instrument cues inside section tags. Vocal tracks need at least one sung line.</small></label><div className="translation-grid"><label>Writing and karaoke language<select value={lyricsLanguage} onChange={(event) => setLyricsLanguage(event.target.value)}>{LYRIC_LANGUAGES.map(([code, name]) => <option value={code} key={code}>{name}</option>)}</select></label><label>English translation (display only)<textarea value={englishTranslation} onChange={(event) => setEnglishTranslation(event.target.value)} rows={7} placeholder="One translated line for each sung lyric line. Section tags are optional." /><small>Saved for karaoke display. Flash detects the sung language from the lyrics.</small></label></div></> : <div className="instrumental-stage"><span>♫</span><strong>Instrumental song</strong><p>Flash will arrange this track from your caption.</p></div>}
           </div>
         </div>}
-        {createMode === "custom" && <div className="create-footer">
-          <small>{flashTextLength(description, instrumental ? "" : lyrics).toLocaleString()} / 4,096 caption and lyric characters before voice directions</small>
-          <button className="primary" disabled={!ready || !description.trim() || Boolean(createStage) || (needsVocalLyrics && !writerReady) || flashTextLength(description, instrumental ? "" : lyrics) > FLASH_TEXT_LIMIT || Boolean(generationJob && ["queued", "running"].includes(generationJob.status))} onClick={() => void createSong()}>{createStage === "writing" ? "Writing lyrics…" : createStage === "submitting" ? "Starting Flash…" : "Create song"}</button>
-          <button type="button" className="clear-fields-button" disabled={Boolean(createStage)} onClick={requestClearForm}>Clear fields</button>
-          {generationJob && ["queued", "running"].includes(generationJob.status) && <button className="danger" onClick={() => void cancelJob(generationJob.id)}>Cancel</button>}
+        {(createMode === "custom" || cancellableGeneration) && <div className="create-footer">
+          {createMode === "custom" && <small>{flashTextLength(description, instrumental ? "" : lyrics).toLocaleString()} / 4,096 caption and lyric characters before voice directions</small>}
+          <div className="create-action-row">
+            {createMode === "custom" && <button className="primary" disabled={!ready || !description.trim() || Boolean(createStage) || (needsVocalLyrics && !writerReady) || flashTextLength(description, instrumental ? "" : lyrics) > FLASH_TEXT_LIMIT || Boolean(cancellableGeneration)} onClick={() => void createSong()}>{createStage === "writing" ? "Writing lyrics…" : createStage === "submitting" ? "Starting Flash…" : "Create song"}</button>}
+            {cancellableGeneration && <button className="danger" onClick={() => void cancelJob(cancellableGeneration.id)}>Cancel</button>}
+            {createMode === "custom" && <button type="button" className="clear-fields-button" disabled={Boolean(createStage)} onClick={requestClearForm}>Clear fields</button>}
+          </div>
         </div>}
+        {generationJob && <div className={`job-banner create-job-banner ${generationJob.status}`}>
+          <div><strong>{generationJob.phase}</strong><span>{generationJob.error || timingLabel(generationJob)}</span></div>
+          <div className="progress"><i style={{ width: `${Math.round(generationJob.progress * 100)}%` }} /></div>
+        </div>}
+        {studioView === "create" && generationJob?.kind === "flash" && (generationJob.status === "running" || (generationJob.status === "succeeded" && previewActive)) && <FlashPreview key={generationJob.id} job={generationJob} onListening={active => { previewActiveRef.current = active; setPreviewActive(active); }} />}
         {!ready && <div className="truth-note">{blocker}</div>}
         {error && <div className="error">{error}</div>}
       </section>

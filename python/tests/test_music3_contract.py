@@ -219,13 +219,15 @@ class Music3ContractTests(unittest.TestCase):
         self.assertNotIn('{moreOptions ? "⌃" : "⌄"}', app)
         self.assertIn(".more-options-button.open .options-chevron", css)
 
-    def test_create_progress_stays_above_the_form_and_translation_does_not_overflow(self):
+    def test_create_progress_follows_actions_and_translation_does_not_overflow(self):
         root = Path(__file__).resolve().parents[2]
         app = (root / "src" / "App.tsx").read_text(encoding="utf-8")
         css = (root / "src" / "App.css").read_text(encoding="utf-8")
         create_section = app.split('className={`composer main-view', 1)[1].split('className={`library-pane', 1)[0]
-        self.assertLess(create_section.index("create-job-banner"), create_section.index("create-grid"))
-        self.assertIn(".create-job-banner{position:sticky", css)
+        self.assertLess(create_section.index("create-grid"), create_section.index("create-footer"))
+        self.assertLess(create_section.index("create-action-row"), create_section.index("create-job-banner"))
+        self.assertLess(create_section.index("create-job-banner"), create_section.index("<FlashPreview"))
+        self.assertNotIn("position:sticky", css.split(".create-footer{", 1)[1].split("}", 1)[0])
         self.assertIn(".translation-grid textarea{height:auto;min-height:110px}", css)
         self.assertNotIn(".create-lyrics label,.create-lyrics textarea{height:100%}", css)
 

@@ -11,7 +11,8 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from config import ROOT
+from config import ROOT, WORKER_PYTHON
+from stem_models import CHECKPOINTS, STEMS_ROOT
 
 RUNTIME_PYTHON = Path(os.environ.get(
     "MINIMAX_LYRICS_PYTHON",
@@ -25,6 +26,7 @@ _PROCESS: subprocess.Popen[str] | None = None
 _LOCK = threading.RLock()
 PUBLISH_LOCK = threading.RLock()
 WHISPERX_VERSION = "3.8.6"
+TIMING_VERSION = 2
 
 
 def status() -> dict[str, Any]:
@@ -63,12 +65,20 @@ def display_lines(text: str) -> list[str]:
     lines: list[str] = []
     for raw in str(text or "").replace("\r\n", "\n").replace("\r", "\n").split("\n"):
         line = raw.strip()
-        if not line or re.fullmatch(r"\[[^\]]+\]", line):
+        if not line or re.fullmatch(r"\[[^\]]+\]|\([^)]*\)", line):
             continue
-        line = re.sub(r"^\[[^\]]+\]\s*", "", line).strip()
+        line = re.sub(r"^(?:\[[^\]]+\]|\([^)]*\))\s*", "", line).strip()
         if line:
             lines.append(line)
     return lines
+
+
+def playback_timing(payload: dict | None) -> dict | None:
+    # Older Studio workers could persist a speculative timeline (or empty ASR
+    # result). Keep their text available for editing while the player re-syncs.
+    if payload and "alignment_method" in payload and payload.get("timing_version") != TIMING_VERSION:
+        return None
+    return payload
 
 
 def attach_translations(payload: dict[str, Any], translation_text: str) -> dict[str, Any]:
@@ -76,7 +86,8 @@ def attach_translations(payload: dict[str, Any], translation_text: str) -> dict[
     lines = payload.get("lines") if isinstance(payload.get("lines"), list) else []
     for index, line in enumerate(lines):
         if isinstance(line, dict):
-            line["translation"] = translations[index] if index < len(translations) else ""
+            number = line.get("index", index + 1) if payload.get("source") == "written" else index + 1
+            line["translation"] = translations[number - 1] if isinstance(number, int) and 1 <= number <= len(translations) else ""
     payload["translation_language"] = "en" if translations else ""
     payload["translation_line_count"] = len(translations)
     return payload
@@ -137,6 +148,7 @@ def run(job: Any, song_dir: Path, metadata: dict[str, Any], audio: Path, vocals:
     with tempfile.TemporaryDirectory(prefix=".lyrics-", dir=song_dir) as work:
         sync_dir = Path(work)
         payload = _run_worker(job, metadata, audio, sync_dir, vocals)
+        payload["timing_version"] = TIMING_VERSION
         with PUBLISH_LOCK:
             current = json.loads((song_dir / "song.json").read_text(encoding="utf-8"))
             if job.cancel.is_set() or input_signature(current) != input_signature(metadata):
@@ -166,10 +178,12 @@ def _run_worker(job: Any, metadata: dict, audio: Path, sync_dir: Path, vocals: P
         "--device", "auto",
         "--model-name", str(MODEL_ROOT / "large-v3-turbo") if (MODEL_ROOT / "large-v3-turbo" / "model.bin").is_file() else "large-v3-turbo",
     ]
-    if job.params.get("automatic") or not display_lines(lyrics):
+    if not display_lines(lyrics):
         command.append("--extract")
     if vocals is not None:
         command.extend(["--vocals-file", str(vocals)])
+    elif WORKER_PYTHON.is_file() and (STEMS_ROOT / CHECKPOINTS["htdemucs"][0]).is_file() and (STEMS_ROOT / "htdemucs.yaml").is_file():
+        command.append("--use-vocals-stem")
     environment = os.environ.copy()
     environment.update({
         "HF_HOME": str(MODEL_ROOT / "huggingface"),

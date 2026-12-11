@@ -874,15 +874,13 @@ function activeLyricLines(currentTime) {
         return { current: null, next: null };
     }
 
-    const leadInSeconds = 0.18;
-    const lingerSeconds = 0.12;
     const upcomingWindowSeconds = 2.5;
     let current = null;
     let bestDistance = Infinity;
     for (const line of state.lyricLines) {
         const start = lineStartTime(line);
         const end = lineEndTime(line);
-        if (currentTime >= (start - leadInSeconds) && currentTime <= (end + lingerSeconds)) {
+        if (currentTime >= start && currentTime < end) {
             const mid = (start + end) / 2;
             const distance = Math.abs(currentTime - mid);
             if (!current || distance < bestDistance || (distance === bestDistance && start > lineStartTime(current))) {
@@ -921,17 +919,9 @@ function lyricWordItems(line) {
     const separator = noSpaceLanguages.has(state.lyricsLanguage) ? "" : " ";
     return String(line?.text || "")
         .split(separator ? /\s+/ : "")
-        .map((text, index, items) => {
-            const start = Number(line?.start || 0);
-            const end = Number(line?.end || start);
-            const segment = (end - start) / Math.max(1, items.length);
-            return {
-                text: String(text || "").trim(),
-                start: start + (segment * index),
-                end: index === items.length - 1 ? end : start + (segment * (index + 1)),
-                index,
-            };
-        })
+        .map((text, index) => ({
+            text: text.trim(), start: line.start, end: line.end, index,
+        }))
         .filter((word) => word.text);
 }
 
@@ -1003,10 +993,9 @@ function easeSmooth(progress) {
 }
 
 function lastStartedLyricIndex(currentTime) {
-    const leadInSeconds = 0.12;
     let started = -1;
     for (let index = 0; index < state.lyricLines.length; index += 1) {
-        if (currentTime >= (lineStartTime(state.lyricLines[index]) - leadInSeconds)) {
+        if (currentTime >= lineStartTime(state.lyricLines[index])) {
             started = index;
             continue;
         }
@@ -1045,10 +1034,11 @@ function drawScrollingLyrics(width, height, currentTime) {
 
     const portrait = state.aspectMode === "portrait";
     const startedIndex = lastStartedLyricIndex(currentTime);
+    if (startedIndex < 0) return;
     const { current } = activeLyricLines(currentTime);
     const highlightIndex = current
         ? state.lyricLines.findIndex((line) => line.index === current.index)
-        : startedIndex;
+        : -1;
     const focusIndex = lyricScrollFocusIndex(currentTime, startedIndex);
     const fontSize = Math.max(portrait ? 25 : 23, Math.min(width, height) * (portrait ? 0.035 : 0.02));
     const lyricsWidth = width * (portrait ? 0.86 : 0.74);
