@@ -27,11 +27,10 @@ import KaraokeLyrics from "./KaraokeLyrics";
 import EffectsPage from "./EffectsPage";
 import VoiceProfilesPanel from "./VoiceProfilesPanel";
 import EasyCreate, { type EasyPack } from "./EasyCreate";
-import { DEFAULT_LYRICS, EMPTY_VOICE_SLOTS, defaultCreateForm, isCreateFormDirty, SAMPLE_DESCRIPTION, FLASH_TEXT_LIMIT, flashTextLength, preparePastedLyrics, lyricsHaveWords, type ScoreMode, type VoiceSlots } from "./createForm";
+import { DEFAULT_LYRICS, EMPTY_VOICE_SLOTS, defaultCreateForm, isCreateFormDirty, FLASH_TEXT_LIMIT, flashTextLength, preparePastedLyrics, lyricsHaveWords, type ScoreMode, type VoiceSlots } from "./createForm";
 import type { VoiceProfile } from "./voiceProfiles";
 import { addSongToPlaylist, assistWriting, audioUrl, cancelJob, clearMemory, convertAudio, createPlaylist, createWorkspace, deletePlaylist, deleteSong, deleteWorkspace, downloadUrl, ensureLyrics, extractStems, generate, getJob, getLibrary, getPlaylists, getStatus, getVoiceProfiles, getWorkspaces, moveSongToWorkspace, openOutputs, openSongFolder, rateSong, refreshModels, regenerateCover, removeSongFromPlaylist, saveAiKeys, synchronizeLyrics, updateSong, uploadSongCover, videoStudioUrl, type Job, type Playlist, type Song, type Status, type TimedLyrics, type Workspace } from "./api";
 
-const SAMPLE = SAMPLE_DESCRIPTION;
 const DRAWER_LABELS = { logs: "Logs", keys: "Keys", system: "System", job: "Job", details: "Details" } as const;
 type Drawer = keyof typeof DRAWER_LABELS;
 function normalizeMetre(value?: string | number | null) {
@@ -228,10 +227,10 @@ export default function App() {
   const [collectionDialog, setCollectionDialog] = useState<"playlist" | "workspace" | null>(null);
   const [collectionName, setCollectionName] = useState("");
   const [title, setTitle] = useState("");
-  const [artist, setArtist] = useState(() => localStorage.getItem("music3-default-artist") || "");
+  const [artist, setArtist] = useState("");
   const [album, setAlbum] = useState("");
   const [genre, setGenre] = useState("");
-  const [description, setDescription] = useState(SAMPLE);
+  const [description, setDescription] = useState("");
   const [lyrics, setLyrics] = useState(DEFAULT_LYRICS);
   const [englishTranslation, setEnglishTranslation] = useState("");
   const [lyricsLanguage, setLyricsLanguage] = useState("en");
@@ -631,7 +630,6 @@ export default function App() {
         setCreateStage("submitting");
       }
       const cleanArtist = artist.trim();
-      localStorage.setItem("music3-default-artist", cleanArtist);
       const result = await generate({
         title: (pack?.title ?? title).trim() || "Untitled Song", artist: cleanArtist, album: pack ? "" : album.trim(),
         genre: pack ? "" : genre.trim(), description: caption, lyrics: sung, instrumental: noVocals,
@@ -668,7 +666,7 @@ export default function App() {
   }
 
   function applyCreateDefaults() {
-    const next = defaultCreateForm(localStorage.getItem("music3-default-artist") || "");
+    const next = defaultCreateForm();
     setTitle(next.title); setArtist(next.artist); setAlbum(next.album); setGenre(next.genre);
     setDescription(next.description); setLyrics(next.lyrics); setEnglishTranslation(next.englishTranslation);
     setLyricsLanguage(next.lyricsLanguage); setInstrumental(next.instrumental); setDuration(next.duration);
@@ -679,7 +677,7 @@ export default function App() {
   }
 
   function requestClearForm() {
-    if (isCreateFormDirty(createFormSnapshot(), localStorage.getItem("music3-default-artist") || "")) {
+    if (isCreateFormDirty(createFormSnapshot())) {
       setConfirmClear(true);
       return;
     }
