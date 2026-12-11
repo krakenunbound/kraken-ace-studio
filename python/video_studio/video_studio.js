@@ -1268,7 +1268,7 @@ async function renderMp4() {
         }
 
         const webmBlob = new Blob(chunks, { type: mimeType || "video/webm" });
-        setStatus(elements.renderStatus, "Uploading for MP4 conversion...");
+        setStatus(elements.renderStatus, "Converting to MP4 on this computer…");
 
         const response = await fetch(`/api/video/render?title=${encodeURIComponent(songTitle || "visualizer")}`, {
             method: "POST",
