@@ -41,6 +41,22 @@ class VoiceProfileTests(unittest.TestCase):
         self.assertIn("a bright alto", compiled["description"])
         self.assertEqual("[Verse 1 - Female lead]\nOnly her", compiled["rendered_lyrics"])
 
+    def test_cast_overrides_stale_directions_in_preview_and_flash(self):
+        import main
+
+        slots = {"female": "voice-smoky-mezzo"}
+        caption = "A close alto sings over alto sax and tenor guitar."
+        outline = "[Verse 2 - Intimate Alto, Fingerpicked Guitar]"
+        preview = main.compile_voices(main.VoiceCompileRequest(description=caption, slots=slots, lyrics=outline))
+        self.assertIn("low smoky mezzo", preview["description"])
+        self.assertNotIn("close alto sings", preview["description"])
+        self.assertIn("alto sax and tenor guitar", preview["description"])
+        self.assertIn("low smoky mezzo", preview["rendered_lyrics"])
+        lyrics = outline + "\nThe alto in my story sings"
+        prepared = main.prepare_generation_params({"description": caption, "lyrics": lyrics, "voice_slots": slots, "instrumental": False})
+        self.assertEqual(preview["description"], prepared["generation_description"])
+        self.assertEqual(preview["section_lyrics"] + "\nThe alto in my story sings", prepared["rendered_lyrics"])
+
     def test_legacy_duet_markers_become_tag_cues(self):
         source = "[Female]\n[Verse 1 - Piano]\nHello\n[Male]\nGoodbye\n[Duet]\n[Chorus]\nTogether"
         compiled = voice_profiles.compile_for_generation("Folk.", {

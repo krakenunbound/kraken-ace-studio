@@ -44,7 +44,7 @@ See the [Flash prompting guide](https://github.com/ACE-Music/ACE-Music-V1-Flash/
 
 ## Radio, karaoke and stems
 
-Open **Radio** to play your library, a playlist or a workspace. Auto EQ uses a song’s genre and description to select a ten-band preset. Choose a preset or move a slider to take manual control. EQ affects playback, and your manual settings persist on this machine.
+Open **Radio** to play your library, a playlist or a workspace. Music from Radio or Library keeps playing while you write or generate a song on Create. Return to the player to pause or change tracks. Auto EQ uses a song’s genre and description to select a ten-band preset. Choose a preset or move a slider to take manual control. EQ affects playback, and your manual settings persist on this machine.
 
 Studio queues local lyric extraction when it saves a new vocal track. Playing an older vocal track in Library or Radio also starts extraction if it has no timed lyrics. Studio matches written lyrics against the recorded vocals, or transcribes the performance when the lyrics are blank. It uses a vocal stem when available and can isolate one with the installed Demucs model. Karaoke starts on the first matched vocal and leaves unmatched lines out. Opening an older track for playback refreshes timings made by earlier versions of Studio. Written lyrics stay editable in the song details. Use **Re-sync lyrics** after correcting the words. On a fresh installation, run **Setup Lyrics Sync.bat** to install WhisperX and the transcription model.
 

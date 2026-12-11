@@ -1,5 +1,5 @@
 import { watchAmbientAudio } from "./ambientAudio";
-import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useEffect, useImperativeHandle, useMemo, useRef, useState, type RefObject } from "react";
 import { type Job, type Playlist, type Song, type Workspace } from "./api";
 import EqPanel from "./EqPanel";
 import KaraokeLyrics from "./KaraokeLyrics";
@@ -44,7 +44,11 @@ function RadioKaraoke({ audio, song }: { audio: RefObject<HTMLAudioElement | nul
   return <KaraokeLyrics lyrics={song.timed_lyrics} currentTime={time} />;
 }
 
+export type RadioControls = { pause: () => void };
+
 type Props = {
+  active: boolean;
+  ref: RefObject<RadioControls | null>;
   songs: Song[];
   releasingSongIds?: string[];
   playlists: Playlist[];
@@ -63,7 +67,7 @@ type Props = {
   onDeleteSong: (song: Song) => void;
 };
 
-export default function RadioPage({ songs, releasingSongIds, playlists, workspaces, audioSources, coverSources, coverArtReady, lyricsSyncReady, lyricsJobs, onSyncLyrics, onRateSong, onEnsureLyrics, onAddToPlaylist, onEditSong, onGenerateCover, onDeleteSong }: Props) {
+export default function RadioPage({ active: visible, ref, songs, releasingSongIds, playlists, workspaces, audioSources, coverSources, coverArtReady, lyricsSyncReady, lyricsJobs, onSyncLyrics, onRateSong, onEnsureLyrics, onAddToPlaylist, onEditSong, onGenerateCover, onDeleteSong }: Props) {
   const audio = useRef<HTMLAudioElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const graph = useRef<{ context: AudioContext; source: MediaElementAudioSourceNode; preamp: GainNode; filters: BiquadFilterNode[]; analyser: AnalyserNode; unwatch: () => void } | null>(null);
@@ -73,7 +77,7 @@ export default function RadioPage({ songs, releasingSongIds, playlists, workspac
   });
   const [filterDraft, setFilterDraft] = useState<RadioFilters | null>(null);
   const filterDialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => { if (filterDraft && filterDialog.current && !filterDialog.current.open) filterDialog.current.showModal(); }, [filterDraft]);
+  useEffect(() => { if (visible && filterDraft && filterDialog.current && !filterDialog.current.open) filterDialog.current.showModal(); }, [filterDraft, visible]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -91,6 +95,14 @@ export default function RadioPage({ songs, releasingSongIds, playlists, workspac
   const wantPlay = useRef(false);
   const pendingPlayId = useRef<string | null>(null);
   const shuffleHistory = useRef<string[]>([]);
+
+  useImperativeHandle(ref, () => ({
+    pause() {
+      wantPlay.current = false;
+      pendingPlayId.current = null;
+      audio.current?.pause();
+    },
+  }), []);
 
   const sourceSongs = useMemo(() => {
     if (sourceKey.startsWith("playlist:")) {
@@ -222,7 +234,7 @@ export default function RadioPage({ songs, releasingSongIds, playlists, workspac
 
   useEffect(() => {
     const element = audio.current; const surface = canvas.current;
-    if (!element || !surface) return;
+    if (!visible || !element || !surface) return;
     const paint = surface.getContext("2d");
     const data = new Uint8Array(128);
     let frame = 0;
@@ -248,7 +260,7 @@ export default function RadioPage({ songs, releasingSongIds, playlists, workspac
     };
     draw();
     return () => cancelAnimationFrame(frame);
-  }, [current?.id]);
+  }, [current?.id, visible]);
 
   function go(step: number) {
     if (!queue.length) return;
@@ -321,7 +333,7 @@ export default function RadioPage({ songs, releasingSongIds, playlists, workspac
     finally { setSyncSubmitting(false); }
   }
 
-  return <section className="radio-station main-view active" aria-label="Radio station">
+  return <section className={`radio-station main-view ${visible ? "active" : ""}`} aria-label="Radio station">
     <audio ref={audio} preload="metadata" crossOrigin="anonymous"
       onTimeUpdate={event => setCurrentTime(event.currentTarget.currentTime)}
       onDurationChange={event => setDuration(Number.isFinite(event.currentTarget.duration) ? event.currentTarget.duration : 0)}
@@ -329,6 +341,7 @@ export default function RadioPage({ songs, releasingSongIds, playlists, workspac
       onPause={() => setPlaying(false)}
       onEnded={event => { if (repeat === "one") { event.currentTarget.currentTime = 0; playElement(event.currentTarget); } else go(1); }}
       onError={event => { if (event.currentTarget.error && event.currentTarget.getAttribute("src")) setError("This song could not be played. Check that its audio file is available."); }} />
+    {visible && <>
     <div className="library-head"><div><div className="eyebrow">RADIO</div><h2>Station</h2></div><span>{queue.length} tracks</span></div>
     <div className="radio-layout">
       <aside className="radio-queue card">
@@ -422,5 +435,6 @@ export default function RadioPage({ songs, releasingSongIds, playlists, workspac
       </div>
       <div className="radio-filter-bottom"><div><strong>{filterRadioSongs(sourceSongs, filterDraft).length}</strong><span> matching tracks</span><small>Choose several. Leave a group empty for any.</small></div><div className="radio-filter-buttons"><button type="button" onClick={() => setFilterDraft({ ...emptyRadioFilters(), search: filterDraft.search })}>Reset</button><button type="button" className="primary" onClick={() => { changeFilters(filterDraft); setFilterDraft(null); }}>Apply filters</button></div></div>
     </dialog>}
+    </>}
   </section>;
 }

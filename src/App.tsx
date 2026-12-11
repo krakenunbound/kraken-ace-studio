@@ -22,7 +22,7 @@ import synthwaveArt from "./assets/templates/synthwave.webp";
 import Logs from "./Logs";
 import KeysDrawer from "./KeysDrawer";
 import SongStudio from "./SongStudio";
-import RadioPage from "./RadioPage";
+import RadioPage, { type RadioControls } from "./RadioPage";
 import KaraokeLyrics from "./KaraokeLyrics";
 import EffectsPage from "./EffectsPage";
 import VoiceProfilesPanel from "./VoiceProfilesPanel";
@@ -282,6 +282,14 @@ export default function App() {
   const [stemTarget, setStemTarget] = useState<Song | null>(null);
   const [stemMode, setStemMode] = useState<"2" | "4" | "6">("6");
   const [libraryBusy, setLibraryBusy] = useState(false);
+  const [radioVisited, setRadioVisited] = useState(false);
+  const radioControls = useRef<RadioControls>(null);
+
+  function pauseMusic() {
+    setPlaying(null);
+    radioControls.current?.pause();
+  }
+
   const [studioView, setStudioView] = useState<"create" | "library" | "radio" | "effects">("create");
   const [createMode, setCreateMode] = useState<"easy" | "custom">(() => (localStorage.getItem("ace-create-mode") === "custom" ? "custom" : "easy"));
   const [lyricAssist, setLyricAssist] = useState<{ source: "create" | "edit"; mode: "generate" | "optimize"; lyricsOnly: boolean } | null>(null);
@@ -377,7 +385,7 @@ export default function App() {
 
   useEffect(() => {
     const receiveVideoStudioEvent = (event: MessageEvent) => {
-      if (event.data?.type === "kraken-audio:video-studio-playback") setPlaying(null);
+      if (event.data?.type === "kraken-audio:video-studio-playback") pauseMusic();
       if (event.data?.type === "codex-song-studio-refresh-library" || event.data?.type === "codex-song-studio-cover-art-updated") void refresh();
     };
     window.addEventListener("message", receiveVideoStudioEvent);
@@ -539,6 +547,8 @@ export default function App() {
         description: (sourceCreate ? description : editDescription) || existing.description,
         lyrics: existing.lyrics || (sourceCreate ? lyrics : editLyrics),
         language: sourceCreate ? lyricsLanguage : editLyricsLanguage,
+        voice_slots: sourceCreate ? (instrumental ? undefined : voiceSlots) : editingSong?.voice_slots,
+        voice_snapshots: sourceCreate ? voiceSnapshots : editingSong?.voice_snapshots,
       });
       const cleaned = unwrapWriting(result.lyrics || "");
       if (!lyricsHaveWords(cleaned.lyrics)) throw new Error("The writer returned no words to sing. Try another draft.");
@@ -852,7 +862,7 @@ export default function App() {
 
   async function openAudioEditor(song: Song) {
     const source = audioSources[song.id] || await audioUrl(song.audio_url);
-    setSelectedSongId(song.id); setOpenMenu(null); setExpandedStems(null); setDrawer(null); setEditorSource(source); setEditorSong(song); setPlaying(null);
+    setSelectedSongId(song.id); setOpenMenu(null); setExpandedStems(null); setDrawer(null); setEditorSource(source); setEditorSong(song); pauseMusic();
     try { localStorage.setItem("music3-last-studio-song", song.id); } catch { /* ignore quota */ }
     const activeStemJob = status?.jobs.find((job) => job.kind === "stems" && ["queued", "running"].includes(job.status));
     if (!(song.stems?.length) && status?.stems.ready && !activeStemJob) {
@@ -863,7 +873,7 @@ export default function App() {
 
   async function openVideoStudio(song: Song) {
     const workspace = workspaces.find((item) => item.song_ids.includes(song.id))?.name || "My Workspace";
-    setOpenMenu(null); setOpenSongSubmenu(null); setSongMenuPosition(null); setPlaying(null); setDrawer(null);
+    setOpenMenu(null); setOpenSongSubmenu(null); setSongMenuPosition(null); pauseMusic(); setDrawer(null);
     try { setVideoTool({ song, url: await videoStudioUrl(song, workspace) }); }
     catch (reason: any) { setError(reason?.message ?? String(reason)); }
   }
@@ -1001,11 +1011,18 @@ export default function App() {
     finally { setLibraryBusy(false); }
   }
 
-  return <div className="app">
+  return <div className="app" onPlayCapture={event => {
+    if (!(event.target instanceof HTMLMediaElement)) return;
+    if (event.target.closest(".radio-station")) setPlaying(null);
+    else {
+      radioControls.current?.pause();
+      if (!event.target.closest(".song-visualizer")) setPlaying(null);
+    }
+  }}>
     {!activeEditorSong && !videoTool && <AmbientBackdrop />}
     <header className="topbar">
       <div className="brand"><strong>Kraken Ace Studio</strong></div>
-      <nav className="top-modes" aria-label="Studio modes"><button className={studioView === "create" && !editorSong ? "active" : ""} onClick={() => setStudioView("create")}>Create</button><button className={studioView === "library" && !editorSong ? "active" : ""} onClick={() => setStudioView("library")}>Library</button><button className={studioView === "radio" && !editorSong ? "active" : ""} onClick={() => { setPlaying(null); setStudioView("radio"); }}>Radio</button><button className={studioView === "effects" && !editorSong ? "active" : ""} onClick={() => setStudioView("effects")}>Effects</button><button className={editorSong ? "active" : ""} onClick={() => void openStudioFromNav()}>Studio</button></nav>
+      <nav className="top-modes" aria-label="Studio modes"><button className={studioView === "create" && !editorSong ? "active" : ""} onClick={() => setStudioView("create")}>Create</button><button className={studioView === "library" && !editorSong ? "active" : ""} onClick={() => setStudioView("library")}>Library</button><button className={studioView === "radio" && !editorSong ? "active" : ""} onClick={() => { setRadioVisited(true); setStudioView("radio"); }}>Radio</button><button className={studioView === "effects" && !editorSong ? "active" : ""} onClick={() => setStudioView("effects")}>Effects</button><button className={editorSong ? "active" : ""} onClick={() => void openStudioFromNav()}>Studio</button></nav>
       <span className={`pill ${ready ? "ok" : "warn"}`}><i />{ready ? "ACE Studio ready" : "engine unavailable"}</span>
       {gpu?.detected && <span className="pill ok desktop-status"><i />{gpu.name?.replace("NVIDIA GeForce ", "")}</span>}
       <span className="spacer" />
@@ -1056,7 +1073,7 @@ export default function App() {
             <label>Music description<textarea value={description} onChange={(event) => setDescription(event.target.value)} rows={6} placeholder="Describe the genre, voice, lead instruments, and how the arrangement changes." />
               <div className="prompt-actions"><button type="button" className="templates-button" onClick={() => setTemplatesOpen(true)}>▦ Templates</button><button type="button" className="prompt-help-button" onClick={openCaptionBuilder}>✦ Build caption</button><button type="button" className="field-clear-button" disabled={!description.trim()} onClick={() => setDescription("")}>Clear description</button></div>
             </label>
-            <VoiceProfilesPanel profiles={voiceProfiles} slots={voiceSlots} lyrics={lyrics} description={description} instrumental={instrumental} snapshots={voiceSnapshots} onSlotsChange={(next) => { setVoiceSlots(next); setVoiceSnapshots(old => old.filter(profile => Object.values(next).includes(profile.id))); }} onReload={async () => { const voices = await getVoiceProfiles(true); setVoiceProfiles(voices.items); }} />
+            <VoiceProfilesPanel onCaptionChange={setDescription} onSectionLyricsChange={setLyrics} profiles={voiceProfiles} slots={voiceSlots} lyrics={lyrics} description={description} instrumental={instrumental} snapshots={voiceSnapshots} onSlotsChange={(next) => { setVoiceSlots(next); setVoiceSnapshots(old => old.filter(profile => Object.values(next).includes(profile.id))); }} onReload={async () => { const voices = await getVoiceProfiles(true); setVoiceProfiles(voices.items); }} />
             <div className="create-options">
               <label className="switch"><input type="checkbox" checked={instrumental} onChange={(event) => setInstrumental(event.target.checked)} /><span />Instrumental</label>
             </div>
@@ -1102,7 +1119,7 @@ export default function App() {
           <div><strong>{generationJob.phase}</strong><span>{generationJob.error || timingLabel(generationJob)}</span></div>
           <div className="progress"><i style={{ width: `${Math.round(generationJob.progress * 100)}%` }} /></div>
         </div>}
-        {studioView === "create" && generationJob?.kind === "flash" && (generationJob.status === "running" || (generationJob.status === "succeeded" && previewActive)) && <FlashPreview key={generationJob.id} job={generationJob} onListening={active => { previewActiveRef.current = active; setPreviewActive(active); }} />}
+        {studioView === "create" && generationJob?.kind === "flash" && (generationJob.status === "running" || (generationJob.status === "succeeded" && previewActive)) && <FlashPreview key={generationJob.id} job={generationJob} onListening={active => { if (active) pauseMusic(); previewActiveRef.current = active; setPreviewActive(active); }} />}
         {!ready && <div className="truth-note">{blocker}</div>}
         {error && <div className="error">{error}</div>}
       </section>
@@ -1196,7 +1213,7 @@ export default function App() {
         </div>}
       </section>
 
-      {studioView === "radio" && !editorSong && <RadioPage
+      {radioVisited && <RadioPage active={studioView === "radio" && !editorSong} ref={radioControls}
         songs={songs} playlists={playlists} workspaces={workspaces} audioSources={audioSources} coverSources={coverSources}
         releasingSongIds={deleteTargets.map(song => song.id)} coverArtReady={Boolean(status?.cover_art.ready)}
         lyricsSyncReady={Boolean(status?.lyrics_sync.ready)} lyricsJobs={status?.jobs.filter(job => job.kind === "lyrics_sync") ?? []}
@@ -1207,7 +1224,7 @@ export default function App() {
         onDeleteSong={song => setDeleteTargets([song])} />}
 
       {studioView === "effects" && <EffectsPage ready={Boolean(status?.sound_effects.ready)}
-        detail={status?.sound_effects.detail ?? "Install the local sound-effects model and runtime to enable generation."}
+        onPreviewPlay={pauseMusic} detail={status?.sound_effects.detail ?? "Install the local sound-effects model and runtime to enable generation."}
         cloud={status?.ai?.sound_effects} onOpenKeys={() => { setDrawer("keys"); }}
         songs={songs} onOpenStudio={(folder) => void openStudioFromEffects(folder)} />}
 

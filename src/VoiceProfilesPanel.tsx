@@ -8,7 +8,7 @@ import {
   updateVoiceProfile,
   type VoiceCompileResult,
 } from "./api";
-import { flashTextLength, lyricsHaveWords, type VoiceSlots } from "./createForm";
+import { flashTextLength, type VoiceSlots } from "./createForm";
 import { EMPTY_VOICE_PROFILE, profilesForSlot, type VoiceProfile, type VoiceRole } from "./voiceProfiles";
 
 type Props = {
@@ -19,6 +19,8 @@ type Props = {
   description: string;
   instrumental: boolean;
   onSlotsChange: (slots: VoiceSlots) => void;
+  onSectionLyricsChange: (lyrics: string) => void;
+  onCaptionChange: (caption: string) => void;
   onReload: () => Promise<void>;
 };
 
@@ -33,16 +35,29 @@ const TRAIT_FIELDS: Array<[keyof VoiceProfile, string, string]> = [
   ["effects", "Vocal FX", "dry, room, no choir stack…"],
 ];
 
-export default function VoiceProfilesPanel({ profiles, snapshots, slots, lyrics, description, instrumental, onSlotsChange, onReload }: Props) {
+export default function VoiceProfilesPanel({ profiles, snapshots, slots, lyrics, description, instrumental, onSlotsChange, onSectionLyricsChange, onCaptionChange, onReload }: Props) {
   const [managerOpen, setManagerOpen] = useState(false);
   const [editing, setEditing] = useState<VoiceProfile | null>(null);
   const [compiled, setCompiled] = useState<VoiceCompileResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const importInput = useRef<HTMLInputElement>(null);
+  const selectedCast = useRef<VoiceSlots | null>(null);
   const active = profiles.filter((item) => !item.archived);
 
   useEffect(() => setCompiled(null), [slots, lyrics, description, instrumental, profiles, snapshots]);
+
+  useEffect(() => {
+    if (selectedCast.current !== slots || instrumental) return;
+    let current = true;
+    compileVoices({ slots, lyrics, description, snapshots }).then(result => {
+      if (!current) return;
+      selectedCast.current = null;
+      if (typeof result.section_lyrics === "string" && result.section_lyrics !== lyrics) onSectionLyricsChange(result.section_lyrics);
+      if (typeof result.cast_caption === "string" && result.cast_caption !== description) onCaptionChange(result.cast_caption);
+    }).catch(reason => { if (current) setError(String(reason)); });
+    return () => { current = false; };
+  }, [slots, lyrics, description, snapshots, instrumental, onSectionLyricsChange, onCaptionChange]);
 
   const assignedNames = useMemo(() => {
     const find = (id: string) => (active.find((item) => item.id === id) ?? snapshots.find((item) => item.id === id))?.name;
@@ -140,7 +155,11 @@ export default function VoiceProfilesPanel({ profiles, snapshots, slots, lyrics,
         : <div className="voice-slots">
             {(["female", "male", "backing"] as const).map((slot) => (
               <label key={slot}>{slot === "backing" ? "Backing" : slot === "female" ? "Female" : "Male"}
-                <select value={slots[slot]} onChange={(event) => onSlotsChange({ ...slots, [slot]: event.target.value })}>
+                <select value={slots[slot]} onChange={(event) => {
+                  const next = { ...slots, [slot]: event.target.value };
+                  selectedCast.current = next;
+                  onSlotsChange(next);
+                }}>
                   <option value="">None</option>
                   {slots[slot] && !profilesForSlot(active, slot).some(p => p.id === slots[slot]) && <option value={slots[slot]}>{assignedNames[slot]} (saved with song)</option>}
                   {profilesForSlot(active, slot).map((profile) => <option value={profile.id} key={profile.id}>{profile.name}</option>)}
@@ -149,7 +168,7 @@ export default function VoiceProfilesPanel({ profiles, snapshots, slots, lyrics,
             ))}
           </div>}
       {!instrumental && <div className="voice-preview-actions">
-        <button type="button" className="ghost-link" disabled={!lyricsHaveWords(lyrics)} title={lyricsHaveWords(lyrics) ? undefined : "Enter lyrics to preview the vocal prompt"} onClick={() => void showCompiled()}>View compiled prompt</button>
+        <button type="button" className="ghost-link" onClick={() => void showCompiled()}>View compiled prompt</button>
         <small>{assignedNames.female} · {assignedNames.male} · {assignedNames.backing}</small>
       </div>}
       {compiled && <div className="compiled-prompt"><header><strong>{compiled.applied ? "Flash caption and lyrics" : "Flash input preview"}</strong><button type="button" onClick={() => setCompiled(null)}>✕</button></header><pre>{compiled.description || compiled.preview}</pre><strong>Lyrics</strong><pre>{compiled.rendered_lyrics}</pre><small>{flashTextLength(compiled.description, compiled.rendered_lyrics)} / 4,096 characters</small></div>}

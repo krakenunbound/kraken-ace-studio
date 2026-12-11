@@ -23,9 +23,9 @@ function songFolder(song: Song) {
   return song.folder_name || song.folder.split(/[\\/]/).filter(Boolean).at(-1) || "";
 }
 
-type Props = { ready: boolean; detail: string; cloud?: AiCapabilityStatus; songs: Song[]; onOpenKeys: () => void; onOpenStudio?: (folder: string) => void };
+type Props = { onPreviewPlay: () => void; ready: boolean; detail: string; cloud?: AiCapabilityStatus; songs: Song[]; onOpenKeys: () => void; onOpenStudio?: (folder: string) => void };
 
-export default function EffectsPage({ ready, detail, cloud, songs, onOpenKeys, onOpenStudio }: Props) {
+export default function EffectsPage({ onPreviewPlay, ready, detail, cloud, songs, onOpenKeys, onOpenStudio }: Props) {
   const [items, setItems] = useState<SoundEffect[]>([]);
   const [sources, setSources] = useState<Record<string, string>>({});
   const [name, setName] = useState("");
@@ -117,6 +117,7 @@ export default function EffectsPage({ ready, detail, cloud, songs, onOpenKeys, o
     unwatch.current = watchPreviewAudio(player);
     audio.current = player;
     player.ontimeupdate = () => setCurrentTime(player.currentTime);
+    player.onplay = onPreviewPlay;
     player.onended = () => { if (audio.current === player) stopPreview(); };
     setPlaying(item.id); setCurrentTime(0);
     void player.play().catch((reason) => { if (audio.current === player) { setError(reason.message); stopPreview(); } });

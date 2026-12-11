@@ -107,7 +107,23 @@ class AiGuideTests(TestCase):
                 ai_assist.write("draft_lyrics", description="Techno", voice_slots={"female": "voice"})
             prompt = complete.call_args.args[-1]
             self.assertNotIn("Private vocal name", prompt)
-            self.assertNotIn("tight and bright", prompt)
+            self.assertIn("tight and bright", prompt)
+
+    def test_selected_cast_reaches_each_writer_and_corrects_returned_directions(self):
+        from unittest.mock import patch
+
+        access = {"provider": "", "model": "", "key": ""}
+        slots = {"female": "voice-smoky-mezzo"}
+        stale = "[Verse 2 - Intimate Alto, Fingerpicked Guitar]\nI miss my alto sax"
+        for action in ("generate", "optimize", "draft_lyrics"):
+            response = "Title: Air\n\nA close alto sings.\n\n" + stale if action == "generate" else stale
+            with self.subTest(action=action), patch.object(ai_assist, "prepare", return_value=access), patch.object(ai_assist, "_complete", return_value=response) as complete:
+                result = ai_assist.write(action, description="A close alto sings.", voice_slots=slots)
+                prompt = complete.call_args.args[-1].lower()
+                self.assertIn("low smoky mezzo", prompt)
+                self.assertNotIn("close alto sings", prompt)
+                self.assertIn("[Verse 2 - Intimate low smoky mezzo, Fingerpicked Guitar]", result["lyrics"])
+                self.assertIn("I miss my alto sax", result["lyrics"])
 
     def test_assist_refuses_when_disabled(self):
         from tempfile import TemporaryDirectory

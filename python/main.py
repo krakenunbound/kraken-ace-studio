@@ -799,6 +799,7 @@ def compile_voices(request: VoiceCompileRequest):
         {} if request.instrumental else request.slots,
         "" if request.instrumental else request.lyrics,
         request.snapshots,
+        preview_vocals=not request.instrumental,
     )
 
 

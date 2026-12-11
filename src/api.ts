@@ -101,7 +101,7 @@ export type VoiceProfile = {
   dynamics: string; harmony: string; effects: string; audition_notes: string; expanded: string;
   built_in: boolean; archived: boolean; created_at?: string; updated_at?: string; slot?: string;
 };
-export type VoiceCompileResult = { rendered_lyrics: string; applied: boolean; description: string; preview: string; slots: VoiceSlots; snapshots: VoiceProfile[]; assignments?: string[] };
+export type VoiceCompileResult = { cast_caption: string; section_lyrics: string; rendered_lyrics: string; applied: boolean; description: string; preview: string; slots: VoiceSlots; snapshots: VoiceProfile[]; assignments?: string[] };
 export type Song = { id: string; title: string; rating?: number; artist?: string; album?: string; genre?: string; year?: string; track_number?: string; description: string; lyrics: string; english_translation?: string; lyrics_language?: string; timed_lyrics?: TimedLyrics | null; instrumental: boolean; seed: number | null; duration?: number; requested_duration?: number; auto_duration?: boolean; abc?: boolean; score?: string; generated_score?: string; plan?: Record<string, unknown>; bpm?: number; keyscale?: string; timesignature?: number | string; voice_slots?: VoiceSlots; voice_snapshots?: VoiceProfile[]; audio_url: string; cover_url?: string | null; cover_error?: string | null; stems?: string[]; studio?: StudioSession; studio_imports?: StudioImport[]; studio_mixes?: { file: string; variant: string; created_at: string }[]; created_at: string; folder: string; folder_name: string };
 export type AiCapabilityStatus = { configured: boolean; enabled: boolean; provider: string };
 export type AiProviderPublic = { label: string; configured: boolean; last4: string | null; updated_at: string | null };

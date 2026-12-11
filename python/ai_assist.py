@@ -44,9 +44,14 @@ def write(action: str, *, idea: str = "", random: bool = False, title: str = "",
     if action not in {"generate", "optimize", "title", "draft_lyrics"}:
         raise ValueError("Unknown writing action")
     packed = prepare("writing")
+    assigned = voice_profiles.resolve_assigned(voice_slots, voice_snapshots) if voice_slots and action != "title" else {}
+    caption = voice_profiles.vocal_caption(description.strip(), assigned)
+    directed_lyrics = voice_profiles.voice_section_tags(lyrics, assigned)
     if action == "draft_lyrics":
-        return _draft_lyrics(packed, description.strip(), title, language, lyrics, duration, voice_slots, voice_snapshots)
-    user = _writing_user(action, idea=idea, random=random, title=title, description=description, lyrics=lyrics, language=language)
+        return _draft_lyrics(packed, description.strip(), title, language, directed_lyrics, duration, assigned)
+    user = _writing_user(action, idea=idea, random=random, title=title, description=caption, lyrics=directed_lyrics, language=language)
+    if assigned:
+        user += "\n" + _CAST_DIRECTION
     systems = {
         "generate": ai_guides.song_system(),
         "optimize": ai_guides.lyrics_system(),
@@ -67,7 +72,11 @@ def write(action: str, *, idea: str = "", random: bool = False, title: str = "",
     if action == "title" and not out_title:
         raise RuntimeError("The writing model returned an empty title")
     if action != "title":
-        prompt_length = len(out_description if action == "generate" else description.strip()) + len(out_lyrics)
+        out_lyrics = voice_profiles.voice_section_tags(out_lyrics, assigned)
+        if out_description and assigned:
+            out_description = voice_profiles.cast_description(out_description, assigned)
+        effective_caption = voice_profiles.vocal_caption(out_description, assigned) if action == "generate" else caption
+        prompt_length = len(effective_caption) + len(voice_profiles.render_sections(out_lyrics, assigned)[0])
         if prompt_length > ai_guides.PROMPT_MAX_CHARS:
             raise ValueError(
                 f"The proposed caption and lyrics total {prompt_length:,} characters. "
@@ -78,23 +87,30 @@ def write(action: str, *, idea: str = "", random: bool = False, title: str = "",
     return {"lyrics": out_lyrics, "title": out_title, "description": out_description, **metadata}
 
 
+_CAST_DIRECTION = ("Use the assigned vocal traits in the caption as the cast. Keep singer cues in lyric "
+                   "section tags consistent with those registers, including when adapting an older draft. "
+                   "Keep casting directions out of the sung words.")
+
+
 def _draft_lyrics(access: dict, description: str, title: str, language: str, outline: str,
-                  duration: float | None, voice_slots: dict | None, voice_snapshots: list[dict] | None) -> dict:
+                  duration: float | None, assigned: dict) -> dict:
     if not description:
         raise ValueError("Describe the song before requesting lyrics.")
     if not voice_profiles.is_instrumental(outline):
         raise ValueError("Automatic drafting requires a blank lyric field or a section outline.")
-    assigned = voice_profiles.resolve_assigned(voice_slots, voice_snapshots) if voice_slots else {}
-    budget = ai_guides.PROMPT_MAX_CHARS - len(voice_profiles.vocal_caption(description, assigned))
+    caption = voice_profiles.vocal_caption(description, assigned)
+    budget = ai_guides.PROMPT_MAX_CHARS - len(caption)
     if budget <= 0:
         raise ValueError("Shorten the caption or voice directions to leave room for lyrics.")
     prompt = (
         "Write original sung lyrics for this vocal song. Build the verses around the subject and viewpoint "
         "in the brief. Use its genre and mood to shape the rhythm and hook. If it gives only a musical style, "
         "invent a concrete scene that fits. Return just section tags and singable lines, in plain text.\n"
-        f"Music description: {description}\nLanguage of the sung words: {language}\n"
+        f"Music description: {caption}\nLanguage of the sung words: {language}\n"
         f"Maximum lyric characters, including tags and line breaks: {budget}."
     )
+    if assigned:
+        prompt += "\n" + _CAST_DIRECTION
     if title.strip():
         prompt += f"\nSong title: {title.strip()}"
     if outline.strip():
@@ -107,8 +123,8 @@ def _draft_lyrics(access: dict, description: str, title: str, language: str, out
     sung = re.sub(r"\[[^\]]*\]", "", draft)
     if draft.startswith("{") or _looks_like_json_junk(draft) or not any(char.isalnum() for char in sung):
         raise RuntimeError("The writing provider returned no usable sung words. Try drafting again or enter lyrics.")
-    compiled = voice_profiles.compile_for_generation(description, voice_slots, draft, voice_snapshots)
-    if len(compiled["description"]) + len(compiled["rendered_lyrics"]) > ai_guides.PROMPT_MAX_CHARS:
+    draft = voice_profiles.voice_section_tags(draft, assigned)
+    if len(voice_profiles.render_sections(draft, assigned)[0]) > budget:
         raise ValueError("The drafted lyrics and caption exceed Flash's 4,096-character limit with the selected voices. Shorten the caption or try a shorter draft.")
     return {"lyrics": draft, "title": "", "description": ""}
 
