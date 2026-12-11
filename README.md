@@ -32,6 +32,8 @@ Use Windows x64, a supported NVIDIA GPU for Flash, Python 3.11 with the Windows 
 3. Open **ACE Studio.exe** or **Launch ACE Studio.bat** from this folder. Keep the executable next to the source and installed runtimes.
 4. For optional features, follow the [model downloads and licenses](docs/MODELS.md). It lists setup scripts, download locations, access requirements and the separate terms for code and weights.
 
+Use the **UI scale** slider in the header to fit more of the interface on screen. Drag left to shrink the controls and tracks, or click the percentage to return to 100%. Studio remembers your scale across views and restarts.
+
 ## Local files
 
 | Item | Location |

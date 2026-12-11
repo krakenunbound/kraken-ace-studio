@@ -2,6 +2,7 @@
  * Native stem-aware Studio. Timeline clips can be split, slid, and faded
  * on a workspace longer than the source song; exports still stop at last audio.
  */
+import InterfaceScale from "./InterfaceScale";
 import { Component, useEffect, useMemo, useRef, useState, type ErrorInfo, type ReactNode } from "react";
 import AmbientBackdrop from "./AmbientBackdrop";
 import { watchAmbientAudio } from "./ambientAudio";
@@ -971,7 +972,7 @@ function SongStudioView({ song, mixUrl, stemJob, stemsReady, soundEffectsReady, 
 
   return <section className="song-studio" role="dialog" aria-modal="true" aria-labelledby="song-studio-title">
     <AmbientBackdrop />
-    <header className="studio-head"><div><div className="eyebrow">LOCAL MULTITRACK STUDIO</div><h2 id="song-studio-title">{song.title}</h2><span>{hasStems ? `${tracks.filter((track) => !track.reference && !track.imported).length} separated stems · original mix preserved` : tracks.some((track) => track.imported) ? "Original mix with added local audio tracks" : "Preparing editable song lanes"} · workspace {clock(workspace)} · mix ends {clock(mixEnd)}</span></div><div className="studio-head-actions"><button onClick={() => void save()} disabled={saving || tracks.length < 2}>Save session</button><button onClick={onClose}>Close</button></div></header>
+    <header className="studio-head"><div><div className="eyebrow">LOCAL MULTITRACK STUDIO</div><h2 id="song-studio-title">{song.title}</h2><span>{hasStems ? `${tracks.filter((track) => !track.reference && !track.imported).length} separated stems · original mix preserved` : tracks.some((track) => track.imported) ? "Original mix with added local audio tracks" : "Preparing editable song lanes"} · workspace {clock(workspace)} · mix ends {clock(mixEnd)}</span></div><div className="studio-head-actions"><InterfaceScale /><button onClick={() => void save()} disabled={saving || tracks.length < 2}>Save session</button><button onClick={onClose}>Close</button></div></header>
     <div className="studio-toolbar"><button className="studio-play" onClick={() => void togglePlayback()}>{playing ? "Ⅱ Pause" : "▶ Play"}</button><button onClick={stop}>■ Stop</button><div className="studio-transport" role="group" aria-label="Transport">
       <button title="Start of song" onClick={goToSongStart}>⏮</button>
       <button title="Start of clip or range" onClick={goToClipStart}>⇤</button>
