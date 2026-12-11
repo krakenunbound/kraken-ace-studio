@@ -74,4 +74,8 @@ Git excludes installed runtimes, weights, generated media, logs and the local AP
 
 ## Licenses
 
-Model terms and credits are listed in [Model downloads and licenses](docs/MODELS.md) and [NOTICE](NOTICE). No license for the Studio application source has been selected.
+Kraken Ace Studio's original application code and documentation are available under the [MIT License](LICENSE). This includes the desktop UI, Rust host, Python sidecar, model integration code, setup scripts and tests. Keep the copyright and permission notice with copies or substantial portions of the software.
+
+Third-party libraries, runtimes, inference engines, model weights, tokenizers and alignment models retain their upstream licenses. For example, the Studio adapter for ACE Music is covered by the project's MIT license. The upstream Flash engine uses Apache-2.0, and its weights use the ACE Music v1 Flash Community License. The model guide lists the terms and download source for each feature. [Model downloads and licenses](docs/MODELS.md) · [Third-party notices](NOTICE)
+
+Songs, lyrics, recordings and generated artwork have their own rights and any applicable model or service terms. Publishing a screenshot of Studio grants no additional rights to the media or third-party marks it depicts.

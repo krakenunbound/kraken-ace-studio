@@ -10,6 +10,8 @@ Kraken ACE Studio runs [ACE Music](https://acemusic.ai) locally. Install Flash t
 | Stem separation | Run `Setup Stem Separation.bat` | `models/stems/` |
 | Local cover art | Run `Setup Cover Art.bat` and obtain Juggernaut Aftermath below | `models/cover_art/juggernaut_aftermath.safetensors` |
 
+The [Studio MIT license](../LICENSE) covers the project's own integration code and setup scripts. The terms below apply to the components those scripts install and to the hosted services Studio can call. A component identified as MIT carries its own upstream copyright notice.
+
 ## Songs and vocal direction
 
 Setup installs the upstream Windows CLI and its managed runtime. The CLI chooses a supported precision and fetches a looped language model with its tokenizer, chat template and recurrent weights, the diffusion transformer with its own text tokenizer, and the audio decoder. Keep the directory layout produced by the downloader. Voice profiles supply written vocal directions to Flash. They require no separate voice checkpoint. [Flash v0.1.0 release](https://github.com/ACE-Music/ACE-Music-V1-Flash/releases/tag/v0.1.0) · [Official weights and model card](https://huggingface.co/ACE-Music/ACE-Music-V1-Flash)

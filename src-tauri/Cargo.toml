@@ -3,6 +3,7 @@ name = "ace-studio"
 version = "0.3.0"
 description = "A native ACE Studio production studio"
 authors = ["The Kraken"]
+license = "MIT"
 edition = "2021"
 
 [lib]
