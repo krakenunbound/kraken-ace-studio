@@ -120,7 +120,6 @@ function remainingLabel(job: Job) {
   if (job.kind === "flash") {
     if (job.phase.includes("thumbnail")) return `About ${time} for cover art`;
     if (job.phase.startsWith("Loading") || job.phase.startsWith("Warming")) return `About ${time} for warm-up`;
-    if (job.phase.startsWith("Composing")) return `About ${time} to compose planned length`;
     if (job.phase.startsWith("Rendering")) return `About ${time} to render planned length`;
   }
   return `About ${time} for this stage`;

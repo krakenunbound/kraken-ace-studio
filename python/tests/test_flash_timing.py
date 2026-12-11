@@ -30,7 +30,8 @@ class FlashTimingTest(TestCase):
         self.assertIsNone(plan["eta_seconds"])
         self.assertIn("3,100 tokens", score["phase"])
         self.assertIsNone(score["eta_seconds"])
-        self.assertAlmostEqual(composition["eta_seconds"], 50, delta=.1)
+        self.assertIn("500 tokens", composition["phase"])
+        self.assertIsNone(composition["eta_seconds"])
 
     def test_audio_eta_uses_recent_event_time_and_expires_at_plan_overrun(self):
         snapshots = self.follow([
@@ -38,12 +39,26 @@ class FlashTimingTest(TestCase):
             {"event": "audio", "elapsed": 100, "end": 48000 * 25},
             {"event": "audio", "elapsed": 110, "end": 48000 * 45},
             {"event": "audio", "elapsed": 120, "end": 48000 * 65},
-        ], {"duration": 60})
+            {"event": "audio", "elapsed": 130, "end": 48000 * 85},
+            {"event": "audio", "elapsed": 140, "end": 48000 * 105},
+        ], {"duration": 100})
         self.assertIsNone(snapshots[0]["eta_seconds"])
-        self.assertAlmostEqual(snapshots[1]["eta_seconds"], 17.5, delta=.1)
-        self.assertAlmostEqual(snapshots[2]["eta_seconds"], 7.5, delta=.1)
-        self.assertIsNone(snapshots[3]["eta_seconds"])
-        self.assertIn("beyond planned length", snapshots[3]["phase"])
+        self.assertIsNone(snapshots[1]["eta_seconds"])
+        self.assertIsNone(snapshots[2]["eta_seconds"])
+        self.assertAlmostEqual(snapshots[3]["eta_seconds"], 17.5, delta=.1)
+        self.assertAlmostEqual(snapshots[4]["eta_seconds"], 7.5, delta=.1)
+        self.assertIsNone(snapshots[5]["eta_seconds"])
+        self.assertIn("beyond planned length", snapshots[5]["phase"])
+
+    def test_a_slow_chunk_and_a_fast_preview_do_not_dominate_the_forecast(self):
+        chunks = [(40, 4), (40.2, 20), (90, 40), (100, 60), (110, 80), (120, 100)]
+        snapshots = self.follow([
+            {"event": "audio", "elapsed": elapsed, "end": audio * 48000}
+            for elapsed, audio in chunks
+        ], {"duration": 300})
+        self.assertTrue(all(row["eta_seconds"] is None for row in snapshots[:4]))
+        self.assertAlmostEqual(snapshots[4]["eta_seconds"], 110, delta=.1)
+        self.assertAlmostEqual(snapshots[5]["eta_seconds"], 100, delta=.1)
 
     def test_audio_without_duration_still_reports_activity(self):
         result = self.follow([{"event": "audio", "elapsed": 90, "end": 48000 * 5}])[0]

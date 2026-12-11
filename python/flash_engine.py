@@ -11,6 +11,7 @@ import time
 import wave
 from collections import deque
 from pathlib import Path
+from statistics import median
 from urllib.parse import quote
 
 import httpx
@@ -27,8 +28,6 @@ _process: subprocess.Popen | None = None
 _address: str | None = None
 _http = httpx.Client(trust_env=False)
 _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-# The v1 Flash LM emits 25 semantic tokens per second of stereo output.
-MUSIC_TOKENS_PER_SECOND = 25
 
 
 def model_status(installation: dict | None = None) -> dict:
@@ -224,8 +223,9 @@ def _follow(job, address: str, path: str, options: dict) -> dict:
     last_error = ""
     # Service timestamps survive batched event delivery and exclude time spent
     # loading models or writing the score. Use recent complete audio chunks.
-    audio_samples = deque(maxlen=5)
+    previous_chunk = None
     past_preview = False
+    render_costs = deque(maxlen=5)
     while not job.cancel.is_set():
         page = _json(address, f"{path}/events?since={seen}")
         events = page["events"]
@@ -245,10 +245,6 @@ def _follow(job, address: str, path: str, options: dict) -> dict:
                              "music": "Composing the music"}.get(stage, "Generating")
                 if tokens:
                     job.phase += f" · {tokens:,} tokens"
-                seconds = _positive_number(event.get("seconds"))
-                if stage == "music" and duration and tokens and seconds:
-                    target = duration * MUSIC_TOKENS_PER_SECOND
-                    job.set_eta((target - tokens) * seconds / tokens, valid_for=5)
             elif kind == "audio":
                 frames = int(event["end"])
                 if frames <= job.audio_frames:
@@ -263,18 +259,22 @@ def _follow(job, address: str, path: str, options: dict) -> dict:
                         job.phase = f"Rendering beyond planned length · {seconds:.1f}s ready"
                     elapsed = _positive_number(event.get("elapsed"))
                     if elapsed is not None:
-                        # The first decoder window can release a short preview
-                        # and the rest of the same batch almost simultaneously.
-                        if audio_samples and not past_preview:
-                            if elapsed - audio_samples[0][0] < 3:
-                                audio_samples.clear()
+                        if previous_chunk is not None:
+                            previous_time, previous_audio = previous_chunk
+                            interval = elapsed - previous_time
+                            if past_preview and interval > 0:
+                                render_costs.append(interval / (seconds - previous_audio))
+                                # Two agreeing chunks give an early estimate. With
+                                # mixed speeds, wait for a third to reject an outlier.
+                                if len(render_costs) >= 3 or (
+                                    len(render_costs) == 2 and max(render_costs) <= 1.3 * min(render_costs)
+                                ):
+                                    job.set_eta((duration - seconds) * median(render_costs),
+                                                valid_for=max(10, 3 * interval))
+                            # The preview and the rest of the first decoder window
+                            # can arrive together; their interval measures no work.
                             past_preview = True
-                        audio_samples.append((elapsed, seconds))
-                        span = elapsed - audio_samples[0][0]
-                        if span > 0 and (span >= 3 or len(audio_samples) >= 3):
-                            rate = (seconds - audio_samples[0][1]) / span
-                            interval = elapsed - audio_samples[-2][0]
-                            job.set_eta((duration - seconds) / rate, valid_for=max(10, 3 * interval))
+                        previous_chunk = elapsed, seconds
             elif kind == "error":
                 last_error = event.get("message") or "Generation failed"
             elif kind == "warning":
