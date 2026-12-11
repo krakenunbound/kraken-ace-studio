@@ -7,11 +7,14 @@ import os
 import re
 import threading
 import time
+import textwrap
 import uuid
+from collections import deque
 from copy import deepcopy
 from typing import Any
 
 from config import OUTPUTS_ROOT
+from ai_guides import PROMPT_MAX_CHARS
 
 log = logging.getLogger("studio.voices")
 VOICES_PATH = OUTPUTS_ROOT / "settings" / "voice-profiles.json"
@@ -498,6 +501,52 @@ def vocal_caption(description: str, assigned: dict[str, dict[str, Any]]) -> str:
     return apply_vocal_block(cast_description(description, assigned), " ".join(sentences))
 
 
+def fit_caption(description: str, assigned: dict, lyric_length: int) -> str:
+    """Keep the original when it fits. On overflow reserve lyrics and cast first."""
+    full = vocal_caption(description, assigned)
+    available = PROMPT_MAX_CHARS - lyric_length
+    if len(full) <= available:
+        return full
+    cast = vocal_caption("", assigned)
+    budget = available - len(cast) - bool(cast)
+    if budget < 1:
+        raise ValueError(f"Caption, voice directions and lyrics use {len(full) + lyric_length:,} characters. "
+                         f"The rendered lyrics use {lyric_length:,}. Shorten the lyrics or selected voice directions "
+                         f"by at least {1 - budget:,} characters to leave room for the caption within {PROMPT_MAX_CHARS:,}.")
+    body = cast_description(description, assigned)
+    if assigned:
+        body = apply_vocal_block(body, "").removesuffix(cast).strip()
+    # Keep distinct phrases from across the arrangement, including the ending.
+    parts = re.split(r"\n+|(?<=[.!?;,])\s+|(?<=[。！？；，])", body)
+    phrases = list(dict.fromkeys(
+        chunk for part in parts for chunk in textwrap.wrap(part.strip(), width=240, break_on_hyphens=False)
+    ))
+    picked: dict[int, str] = {}
+    remaining = budget
+    # Read the opening and ending, then the midpoint of each remaining span.
+    spans = deque([(1, len(phrases) - 2)])
+    order = list(dict.fromkeys([0, len(phrases) - 1])) if phrases else []
+    while spans:
+        left, right = spans.popleft()
+        if left <= right:
+            mid = (left + right) // 2
+            order.append(mid)
+            spans.extend(((left, mid - 1), (mid + 1, right)))
+    for index in order:
+        phrase = phrases[index]
+        if len(phrase) > remaining:
+            if picked:
+                continue
+            # A brief may be a single paragraph without punctuation.
+            prefix = phrase[:remaining]
+            phrase = prefix.rsplit(" ", 1)[0] if " " in prefix else prefix
+        picked[index] = phrase
+        remaining -= len(phrase) + 1
+        if remaining < 1:
+            break
+    return " ".join([*(picked[i] for i in sorted(picked)), cast]).strip()
+
+
 def compile_for_generation(
     description: str,
     slots: Any,
@@ -509,7 +558,7 @@ def compile_for_generation(
     assigned = resolve_assigned(normalized, snapshots) if preview_vocals or not is_instrumental(lyrics) else {}
     section_lyrics = voice_section_tags(lyrics, assigned)
     rendered, cues = render_sections(section_lyrics, assigned)
-    preview = vocal_caption(description, assigned)
+    preview = fit_caption(description, assigned, len(rendered))
     return {
         "applied": bool(assigned),
         "description": preview,

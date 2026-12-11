@@ -128,7 +128,7 @@ export const updateVoiceProfile = (id: string, body: Partial<VoiceProfile>) => r
 export const duplicateVoiceProfile = (id: string) => request<{ profile: VoiceProfile }>(`/api/voices/${encodeURIComponent(id)}/duplicate`, { method: "POST" });
 export const archiveVoiceProfile = (id: string) => request<{ id: string; archived: boolean; deleted: boolean }>(`/api/voices/${encodeURIComponent(id)}`, { method: "DELETE" });
 export const importVoiceProfiles = (profiles: Partial<VoiceProfile>[]) => request<{ items: VoiceProfile[] }>("/api/voices/import", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ profiles }) });
-export const compileVoices = (body: { slots: VoiceSlots; lyrics?: string; description?: string; snapshots?: VoiceProfile[] }) => request<VoiceCompileResult>("/api/voices/compile", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+export const compileVoices = (body: { instrumental?: boolean; slots: VoiceSlots; lyrics?: string; description?: string; snapshots?: VoiceProfile[] }) => request<VoiceCompileResult>("/api/voices/compile", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 export const refreshModels = () => request<ModelStatus>("/api/models/refresh", { method: "POST" });
 export const clearMemory = () => request<{ cleared: boolean; had_worker: boolean }>("/api/clear-memory", { method: "POST" });
 export const getLibrary = () => request<{ items: Song[] }>("/api/library");

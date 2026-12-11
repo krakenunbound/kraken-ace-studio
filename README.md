@@ -2,19 +2,11 @@
 
 Kraken Ace Studio is a Windows desktop app for making songs with [ACE Music](https://acemusic.ai). Flash generates the music locally. Studio can also separate stems, transcribe vocals, mix tracks and generate sound effects. Local sound effects are **Powered by Stability AI**.
 
-## Screenshots
+![Flash template browser showing techno, new wave, bluegrass and ritual folk styles](docs/images/flash-templates.png)
 
-**Create** a song from a description, section-tagged lyrics and a vocal profile.
+## Windows download
 
-![Create page with a smoky mezzo voice selected, metal lyrics and live generation progress](docs/images/create-song.png)
-
-**Radio** plays your library with a ten-band equalizer and synchronized lyrics.
-
-![Radio playing We are the music with the Rock EQ preset and karaoke highlighting the sung words](docs/images/radio.png)
-
-**Multitrack Studio** lets you edit separated stems alongside the original mix.
-
-![Studio timeline with vocal, drum, bass, guitar and piano lanes](docs/images/multitrack-studio.png)
+Download the Windows x64 ZIP from [GitHub Releases](https://github.com/krakenunbound/kraken-ace-studio/releases/latest) and extract it to a writable folder. Install Python 3.11 with the Windows Python launcher, then run **Setup ACE Music Flash.bat** to install the local engine and download its models. Open **ACE Studio.exe** from the extracted folder. Keep the bundled Python files and setup scripts beside the executable.
 
 ## Build and launch on Windows
 
@@ -50,7 +42,8 @@ Studio owns its Flash service and starts it when you generate. Use the memory co
 
 1. Describe what you want to hear. For example, *Slow coastal soul, brushed drums, tremolo guitar and upright bass. A close-miked alto starts quietly and opens into harmony on the chorus.*
 2. For vocals, leave **Instrumental** off. Enter the words to sing, or leave lyrics blank and press **Create song**. With a provider saved and enabled under **Keys → Writing**, Studio writes lyrics from your music description in the selected language, then sends them to Flash with your title, caption and voice selection. You can also supply just the section tags as an outline. A section can include delivery and arrangement cues, such as `[Verse 1 - Soft Alto, Guitar Only]` or `[Chorus - Duet, Full Band]`. Write returning chorus lines again. For a track without vocals, turn **Instrumental** on.
-3. Select voice profiles if desired. Studio turns their audible traits into caption text and section cues. Profiles guide the performance. Voice assignments and lyrics share the model's 4,096-character budget with the caption.
+3. Select voice profiles if desired. Studio turns their audible traits into caption text and section cues. Profiles guide the performance. Music description accepts up to 64,000 characters. Flash has a 4,096-character combined input, so Studio reserves space for the sung lyrics and selected voices, then selects phrases from longer descriptions locally. **Preview Flash input** shows the effective caption. The library keeps the full description for editing and reuse.
+   The Nordic and Celtic templates supply editable Old Norse or Old Irish starter lines when the lyric field is empty. They draw on [Hávamál, stanza 76](https://heimskringla.no/wiki/H%C3%A1vam%C3%A1l) and [Pangur Bán](https://wikisource.org/wiki/Pangur_B%C3%A1n). Historical pronunciation depends on the model.
 4. Let Flash plan the song, or set a duration, BPM, key, or beats per bar. You can ask Flash to write an ABC score or supply one to guide a new performance. Set a seed when you want to reuse the same starting point.
 5. Choose **Create song**. Studio saves a 48 kHz stereo WAV, the effective inputs, seed and returned plan. Score-led generations also save the ABC score.
 

@@ -6,20 +6,8 @@ import "./App.css";
 import AmbientBackdrop from "./AmbientBackdrop";
 import { watchAmbientAudio } from "./ambientAudio";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { STYLE_PRESETS } from "./flashPresets";
+import { STYLE_PRESETS, TEMPLATE_CARDS, isTemplateLyric } from "./flashPresets";
 import FlashPreview from "./FlashPreview";
-import acousticBluegrassArt from "./assets/templates/acoustic-bluegrass.webp";
-import afrobeatsSunsetArt from "./assets/templates/afrobeats-sunset.webp";
-import ambientTranceArt from "./assets/templates/ambient-trance.webp";
-import brazilianPhonkArt from "./assets/templates/brazilian-phonk.webp";
-import cinematicAltRockArt from "./assets/templates/cinematic-alt-rock.webp";
-import darkSynthPopArt from "./assets/templates/dark-synth-pop.webp";
-import deepHouseRelaxArt from "./assets/templates/deep-house-relax.webp";
-import heroicAnimeOpeningArt from "./assets/templates/heroic-anime-opening.webp";
-import lofiStudyBeatsArt from "./assets/templates/lofi-study-beats.webp";
-import modernMetalArt from "./assets/templates/modern-metal.webp";
-import nordicRitualFolkArt from "./assets/templates/nordic-ritual-folk.webp";
-import synthwaveArt from "./assets/templates/synthwave.webp";
 import Logs from "./Logs";
 import KeysDrawer from "./KeysDrawer";
 import SongStudio from "./SongStudio";
@@ -28,7 +16,7 @@ import KaraokeLyrics from "./KaraokeLyrics";
 import EffectsPage from "./EffectsPage";
 import VoiceProfilesPanel from "./VoiceProfilesPanel";
 import EasyCreate, { type EasyPack } from "./EasyCreate";
-import { DEFAULT_LYRICS, EMPTY_VOICE_SLOTS, defaultCreateForm, isCreateFormDirty, FLASH_TEXT_LIMIT, flashTextLength, preparePastedLyrics, lyricsHaveWords, type ScoreMode, type VoiceSlots } from "./createForm";
+import { DEFAULT_LYRICS, EMPTY_VOICE_SLOTS, defaultCreateForm, isCreateFormDirty, briefError, preparePastedLyrics, lyricsHaveWords, type ScoreMode, type VoiceSlots } from "./createForm";
 import type { VoiceProfile } from "./voiceProfiles";
 import { addSongToPlaylist, assistWriting, audioUrl, cancelJob, clearMemory, convertAudio, createPlaylist, createWorkspace, deletePlaylist, deleteSong, deleteWorkspace, downloadUrl, ensureLyrics, extractStems, generate, getJob, getLibrary, getPlaylists, getStatus, getVoiceProfiles, getWorkspaces, moveSongToWorkspace, openOutputs, openSongFolder, rateSong, refreshModels, regenerateCover, removeSongFromPlaylist, saveAiKeys, synchronizeLyrics, updateSong, uploadSongCover, videoStudioUrl, type Job, type Playlist, type Song, type Status, type TimedLyrics, type Workspace } from "./api";
 
@@ -38,26 +26,12 @@ function normalizeMetre(value?: string | number | null) {
   return value == null ? "" : String(value).split("/")[0].trim();
 }
 const LYRIC_LANGUAGES = [
-  ["en", "English"], ["is", "Icelandic / Old Norse approximation"], ["es", "Spanish"], ["fr", "French"],
+  ["en", "English"], ["is", "Icelandic"], ["non", "Old Norse"], ["sga", "Old Irish"], ["es", "Spanish"], ["fr", "French"],
   ["de", "German"], ["it", "Italian"], ["pt", "Portuguese"], ["nl", "Dutch"], ["sv", "Swedish"],
   ["no", "Norwegian"], ["da", "Danish"], ["fi", "Finnish"], ["pl", "Polish"], ["uk", "Ukrainian"],
   ["ru", "Russian"], ["ja", "Japanese"], ["ko", "Korean"], ["zh", "Chinese"], ["ar", "Arabic"], ["hi", "Hindi"],
 ] as const;
 
-const TEMPLATE_ART: Record<string, string> = {
-  "Cinematic alt rock": cinematicAltRockArt,
-  "Dark synth-pop": darkSynthPopArt,
-  "Nordic ritual folk": nordicRitualFolkArt,
-  "Ambient trance": ambientTranceArt,
-  "Modern metal": modernMetalArt,
-  Synthwave: synthwaveArt,
-  "Acoustic bluegrass": acousticBluegrassArt,
-  "Deep house relax": deepHouseRelaxArt,
-  "Brazilian phonk": brazilianPhonkArt,
-  "Lo-fi study beats": lofiStudyBeatsArt,
-  "Heroic anime opening": heroicAnimeOpeningArt,
-  "Afrobeats sunset": afrobeatsSunsetArt,
-};
 const LYRIC_SECTION = /^\s*\[[^\]\n]+\]\s*$/m;
 
 function splitCaptionAndLyrics(text: string): { description: string; lyrics: string } {
@@ -507,6 +481,16 @@ export default function App() {
   const writerReady = writingConfigured && writingEnabled;
   const needsVocalLyrics = !instrumental && !lyricsHaveWords(lyrics);
 
+  let createHint = briefError(description, instrumental ? "" : lyrics);
+  if (cancellableGeneration) createHint = "Another song can start when this generation finishes.";
+  else if (!description.trim()) createHint = "Enter a music description to create your song.";
+  else if (!createHint && needsVocalLyrics && !writerReady) createHint = "Enter lyrics, enable Writing to draft them, or select Instrumental.";
+  if (!createHint) {
+    const counts = [`${[...description.trim()].length.toLocaleString()} / 64,000 description characters`];
+    if (!instrumental) counts.push(`${[...lyrics.trim()].length.toLocaleString()} lyric characters before voice and section cues are compiled`);
+    createHint = counts.join(" · ");
+  }
+
   function openLyricAssist(source: "create" | "edit", mode: "generate" | "optimize", lyricsOnly = false) {
     const currentLyrics = source === "edit" ? editLyrics : lyrics;
     if (mode === "optimize" && !currentLyrics.replace(/\[[^\]]+\]/g, "").trim()) {
@@ -585,7 +569,7 @@ export default function App() {
 
   function applyEasyPack(pack: EasyPack) {
     setTitle(pack.title); setDescription(pack.description); setLyrics(pack.lyrics);
-    setInstrumental(pack.instrumental); setEnglishTranslation(""); setLyricsLanguage("en");
+    setInstrumental(pack.instrumental); setEnglishTranslation(""); setLyricsLanguage(pack.language);
     setBpm(pack.bpm?.toString() ?? ""); setKeyscale(pack.keyscale ?? "");
     setMetre(normalizeMetre(pack.timesignature));
     setScoreMode("compose"); setScore(""); setAutoDuration(true); setLockedSeed("");
@@ -602,19 +586,30 @@ export default function App() {
       const noVocals = pack?.instrumental ?? instrumental;
       let sung = noVocals ? "" : (pack?.lyrics ?? lyrics).trim();
       if (!caption) throw new Error("Describe the music before creating a song.");
-      if (flashTextLength(caption, sung) > FLASH_TEXT_LIMIT) throw new Error("Shorten the caption or lyrics to fit 4,096 characters.");
+      const invalid = briefError(caption, sung);
+      if (invalid) throw new Error(invalid);
       const seed = pack || !lockedSeed ? null : Number(lockedSeed);
       if (seed !== null && (!Number.isSafeInteger(seed) || seed > 4294967295)) throw new Error("Choose a seed between 0 and 4294967295.");
       if (!pack && bpm && (Number(bpm) <= 0 || Number(bpm) > 300)) throw new Error("Choose a tempo up to 300 BPM.");
       if (!pack && scoreMode === "follow" && !score.trim()) throw new Error("Paste an ABC score or choose a different score option.");
+      let canDraft = writerReady;
+      if (!ready) {
+        const current = await getStatus();
+        canDraft = Boolean(current.ai?.writing?.configured && current.ai.writing.enabled);
+        setStatus(current);
+        setServiceReachable(true);
+        if (!current.model.ready || !current.service.online) throw new Error(current.service.detail || "Open System to check the local Flash setup.");
+        const active = current.jobs.find(item => item.kind === "flash" && ["queued", "running"].includes(item.status));
+        if (active) { setGenerationJob(active); return; }
+      }
       if (!noVocals && !lyricsHaveWords(sung)) {
-        if (!writerReady) {
+        if (!canDraft) {
           throw new Error("Enter lyrics or save a Writing key and enable Writing in Keys to generate lyrics automatically.");
         }
         setCreateStage("writing");
         const draft = await assistWriting({
           action: "draft_lyrics", title: pack?.title ?? title, description: caption, lyrics: sung,
-          language: pack ? "en" : lyricsLanguage, duration: pack || autoDuration ? undefined : duration,
+          language: pack?.language ?? lyricsLanguage, duration: pack || autoDuration ? undefined : duration,
           voice_slots: pack ? undefined : voiceSlots, voice_snapshots: pack ? undefined : voiceSnapshots,
         });
         sung = draft.lyrics.trim();
@@ -627,14 +622,13 @@ export default function App() {
             setLyrics(sung);
           }
         }
-        if (flashTextLength(caption, sung) > FLASH_TEXT_LIMIT) throw new Error("Shorten the drafted lyrics to fit the 4,096-character Flash limit.");
         setCreateStage("submitting");
       }
       const cleanArtist = artist.trim();
       const result = await generate({
         title: (pack?.title ?? title).trim() || "Untitled Song", artist: cleanArtist, album: pack ? "" : album.trim(),
         genre: pack ? "" : genre.trim(), description: caption, lyrics: sung, instrumental: noVocals,
-        lyrics_language: pack ? "en" : lyricsLanguage, english_translation: noVocals || pack ? "" : englishTranslation,
+        lyrics_language: pack?.language ?? lyricsLanguage, english_translation: noVocals || pack ? "" : englishTranslation,
         duration: pack || autoDuration ? 600 : duration, auto_duration: Boolean(pack || autoDuration), seed,
         voice_slots: noVocals || pack ? EMPTY_VOICE_SLOTS : voiceSlots,
         voice_snapshots: noVocals || pack ? [] : voiceSnapshots,
@@ -652,6 +646,10 @@ export default function App() {
     const preset = STYLE_PRESETS[name];
     setInstrumental(Boolean(preset.instrumental));
     setDescription(preset.caption);
+    if (isTemplateLyric(lyrics)) {
+      if (preset.language || lyrics) setLyricsLanguage(preset.language ?? "en");
+      setLyrics(preset.lyrics ?? "");
+    }
     setTemplatesOpen(false);
   }
 
@@ -1052,7 +1050,7 @@ export default function App() {
         </nav>
         {createMode === "custom" && <><div className="eyebrow">CREATE</div><h1>Make a full song</h1></>}
         {createMode === "easy" && <EasyCreate
-          templates={Object.entries(STYLE_PRESETS).map(([name, preset]) => ({ name, art: TEMPLATE_ART[name], genre: preset.genre, mood: preset.mood, caption: preset.caption }))}
+          templates={TEMPLATE_CARDS}
           writingConfigured={writerReady}
           writingLyrics={createStage === "writing"}
           engineReady={ready}
@@ -1070,7 +1068,7 @@ export default function App() {
         {createMode === "custom" && <div className="create-grid" inert={Boolean(createStage)}>
           <div className="create-direction">
             <div className="song-identity-grid"><label>Song title<input value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Untitled Song" /></label><label>Artist name<input value={artist} onChange={(event) => setArtist(event.target.value)} placeholder="Your artist or band name" /></label></div>
-            <label>Music description<textarea value={description} onChange={(event) => setDescription(event.target.value)} rows={6} placeholder="Describe the genre, voice, lead instruments, and how the arrangement changes." />
+            <label>Music description (style prompt)<textarea value={description} onChange={(event) => setDescription(event.target.value)} rows={6} placeholder="Describe the genre, voice, lead instruments, and how the arrangement changes." />
               <div className="prompt-actions"><button type="button" className="templates-button" onClick={() => setTemplatesOpen(true)}>▦ Templates</button><button type="button" className="prompt-help-button" onClick={openCaptionBuilder}>✦ Build caption</button><button type="button" className="field-clear-button" disabled={!description.trim()} onClick={() => setDescription("")}>Clear description</button></div>
             </label>
             <VoiceProfilesPanel onCaptionChange={setDescription} onSectionLyricsChange={setLyrics} profiles={voiceProfiles} slots={voiceSlots} lyrics={lyrics} description={description} instrumental={instrumental} snapshots={voiceSnapshots} onSlotsChange={(next) => { setVoiceSlots(next); setVoiceSnapshots(old => old.filter(profile => Object.values(next).includes(profile.id))); }} onReload={async () => { const voices = await getVoiceProfiles(true); setVoiceProfiles(voices.items); }} />
@@ -1108,9 +1106,9 @@ export default function App() {
           </div>
         </div>}
         {(createMode === "custom" || cancellableGeneration) && <div className="create-footer">
-          {createMode === "custom" && <small>{flashTextLength(description, instrumental ? "" : lyrics).toLocaleString()} / 4,096 caption and lyric characters before voice directions</small>}
+          {createMode === "custom" && <small>{createHint}</small>}
           <div className="create-action-row">
-            {createMode === "custom" && <button className="primary" disabled={!ready || !description.trim() || Boolean(createStage) || (needsVocalLyrics && !writerReady) || flashTextLength(description, instrumental ? "" : lyrics) > FLASH_TEXT_LIMIT || Boolean(cancellableGeneration)} onClick={() => void createSong()}>{createStage === "writing" ? "Writing lyrics…" : createStage === "submitting" ? "Starting Flash…" : "Create song"}</button>}
+            {createMode === "custom" && <button className="primary" disabled={Boolean(createStage || cancellableGeneration)} onClick={() => void createSong()}>{createStage === "writing" ? "Writing lyrics…" : createStage === "submitting" ? "Starting Flash…" : "Create song"}</button>}
             {cancellableGeneration && <button className="danger" onClick={() => void cancelJob(cancellableGeneration.id)}>Cancel</button>}
             {createMode === "custom" && <button type="button" className="clear-fields-button" disabled={Boolean(createStage)} onClick={requestClearForm}>Clear fields</button>}
           </div>
@@ -1266,7 +1264,7 @@ export default function App() {
     {templatesOpen && <div className="modal-backdrop" role="presentation" onPointerDown={(event) => { if (event.target === event.currentTarget) setTemplatesOpen(false); }}>
       <section className="template-browser" role="dialog" aria-modal="true" aria-labelledby="template-browser-title">
         <div className="modal-head template-head"><div><div className="eyebrow">FLASH TEMPLATES</div><h2 id="template-browser-title">Start with a template</h2></div><button aria-label="Close templates" onClick={() => setTemplatesOpen(false)}>✕</button></div>
-        <div className="template-grid">{Object.entries(STYLE_PRESETS).map(([name, preset]) => <button type="button" className="template-card" key={name} onClick={() => choosePreset(name)}><img className="template-art" src={TEMPLATE_ART[name]} alt="" /><span><strong>{name}</strong><small>{preset.genre}. {preset.mood}</small></span><b>Use template</b></button>)}</div>
+        <div className="template-grid">{TEMPLATE_CARDS.map(({ name, ...preset }) => <button type="button" className="template-card" key={name} onClick={() => choosePreset(name)}><img className="template-art" src={preset.art} alt="" /><span><strong>{name}</strong><small>{preset.mood} · {preset.instrumental ? "Instrumental" : "Vocal"}</small></span><b>Use template</b></button>)}</div>
       </section>
     </div>}
     {promptHelpOpen && <div className="modal-backdrop" role="presentation" onPointerDown={(event) => { if (event.target === event.currentTarget) setPromptHelpOpen(false); }}>

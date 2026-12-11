@@ -593,7 +593,7 @@ def main() -> None:
         vocals_path = None
 
     chosen_device = choose_device(args.device)
-    recognition_language = "auto" if args.extract else language
+    recognition_language = "auto" if args.extract or language in {"non", "sga"} else language
     prompt = "" if args.extract else build_transcription_prompt(lyrics_text, language)
     alignment_result = extract_sung_lyrics(aligned_audio_path, chosen_device, args.model_name, recognition_language, prompt)
     if vocals_path and not count_aligned_words(alignment_result["aligned"], alignment_result["language"]):

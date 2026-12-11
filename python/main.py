@@ -209,7 +209,7 @@ class GenerateRequest(BaseModel):
     artist: str = Field(default="", max_length=160)
     album: str = Field(default="", max_length=160)
     genre: str = Field(default="", max_length=120)
-    description: str = Field(min_length=1, max_length=12000)
+    description: str = Field(min_length=1, max_length=ai_guides.BRIEF_MAX_CHARS)
     lyrics: str = Field(default="", max_length=24000)
     instrumental: bool | None = None
     seed: int | None = Field(default=None, le=0xFFFFFFFF)
@@ -233,7 +233,7 @@ class SongUpdateRequest(BaseModel):
     genre: str = Field(default="", max_length=120)
     year: str = Field(default="", pattern="^$|^[0-9]{4}$")
     track_number: str = Field(default="", pattern="^$|^[0-9]{1,3}(/[0-9]{1,3})?$")
-    description: str = Field(default="", max_length=12000)
+    description: str = Field(default="", max_length=ai_guides.BRIEF_MAX_CHARS)
     lyrics: str = Field(default="", max_length=24000)
     english_translation: str = Field(default="", max_length=24000)
     lyrics_language: str = Field(default="en", min_length=2, max_length=12)
@@ -265,10 +265,10 @@ class AiKeysUpdate(BaseModel):
 
 class WritingAssistRequest(BaseModel):
     action: str = Field(pattern="^(generate|optimize|title|draft_lyrics)$")
-    idea: str = Field(default="", max_length=4000)
+    idea: str = Field(default="", max_length=ai_guides.BRIEF_MAX_CHARS)
     random: bool = False
     title: str = Field(default="", max_length=120)
-    description: str = Field(default="", max_length=12000)
+    description: str = Field(default="", max_length=ai_guides.BRIEF_MAX_CHARS)
     lyrics: str = Field(default="", max_length=24000)
     language: str = Field(default="en", max_length=12)
     duration: float | None = Field(default=None, ge=0.08, le=600)
@@ -297,7 +297,7 @@ class VoiceCompileRequest(BaseModel):
     instrumental: bool = False
     slots: dict[str, str] = Field(default_factory=dict)
     lyrics: str = Field(default="", max_length=24000)
-    description: str = Field(default="", max_length=12000)
+    description: str = Field(default="", max_length=ai_guides.BRIEF_MAX_CHARS)
     snapshots: list[dict] = Field(default_factory=list)
 
 
@@ -390,18 +390,17 @@ def prepare_generation_params(params: dict) -> dict:
         instrumental = voice_profiles.is_instrumental(lyrics)
     elif not instrumental and voice_profiles.is_instrumental(lyrics):
         raise HTTPException(422, "Vocal mode needs words to sing. Add lyrics or use Write song to draft them from your description.")
-    compiled = voice_profiles.compile_for_generation(
-        caption, {} if instrumental else prepared.get("voice_slots"),
-        "" if instrumental else lyrics, prepared.get("voice_snapshots") or [],
-    )
+    try:
+        compiled = voice_profiles.compile_for_generation(
+            caption, {} if instrumental else prepared.get("voice_slots"),
+            "" if instrumental else lyrics, prepared.get("voice_snapshots") or [],
+        )
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from error
     prepared.update(instrumental=instrumental, generation_description=compiled["description"],
                     rendered_lyrics=compiled["rendered_lyrics"], voice_slots=compiled["slots"],
                     voice_snapshots=compiled["snapshots"])
-    count = len(prepared["generation_description"]) + len(prepared["rendered_lyrics"])
-    if count > ai_guides.PROMPT_MAX_CHARS:
-        raise HTTPException(422, f"Caption, voice directions and lyrics use {count:,} characters. "
-                                 f"Flash accepts {ai_guides.PROMPT_MAX_CHARS:,} combined.")
-    prepared["prompt_characters"] = count
+    prepared["prompt_characters"] = len(compiled["description"]) + len(compiled["rendered_lyrics"])
     payload = json.dumps(flash_engine.session_payload(prepared), ensure_ascii=False, separators=(",", ":"))
     if len(payload.encode("utf-8")) > 65536:
         raise HTTPException(422, "The Flash request exceeds 64 KiB. Shorten the ABC score.")
@@ -794,13 +793,16 @@ def import_voices(request: VoiceImportRequest):
 
 @app.post("/api/voices/compile")
 def compile_voices(request: VoiceCompileRequest):
-    return voice_profiles.compile_for_generation(
-        request.description,
-        {} if request.instrumental else request.slots,
-        "" if request.instrumental else request.lyrics,
-        request.snapshots,
-        preview_vocals=not request.instrumental,
-    )
+    try:
+        return voice_profiles.compile_for_generation(
+            request.description,
+            {} if request.instrumental else request.slots,
+            "" if request.instrumental else request.lyrics,
+            request.snapshots,
+            preview_vocals=not request.instrumental,
+        )
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from error
 
 
 @app.post("/api/assist/writing")

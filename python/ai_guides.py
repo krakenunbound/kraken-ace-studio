@@ -10,6 +10,7 @@ from typing import Any, Literal
 
 GUIDE_VERSION = 3
 PROMPT_MAX_CHARS = 4096
+BRIEF_MAX_CHARS = 64000
 META_FIELDS = ("bpm", "keyscale", "timesignature")
 META_LINE_LABEL = "Metadata"
 BPM_RANGE = (0.08, 300)

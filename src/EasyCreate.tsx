@@ -1,12 +1,13 @@
-import { FLASH_TEXT_LIMIT, flashTextLength, lyricsHaveWords } from "./createForm";
+import { isTemplateLyric, type StylePreset } from "./flashPresets";
+import { FLASH_TEXT_LIMIT, briefError, flashTextLength, lyricsHaveWords } from "./createForm";
 import { useEffect, useRef, useState } from "react";
 import { watchPreviewAudio } from "./ambientAudio";
 import { assistWriting, type Job, type Song } from "./api";
 
-export type EasyPack = { idea: string; title: string; description: string; lyrics: string; instrumental: boolean;
+export type EasyPack = { idea: string; title: string; description: string; lyrics: string; instrumental: boolean; language: string;
   bpm?: number; keyscale?: string; timesignature?: string | number };
 
-type TemplateCard = { name: string; art: string; genre: string; mood: string; caption: string };
+type TemplateCard = StylePreset & { name: string };
 
 const STARTERS = [
   { label: "I want to write a song for someone", idea: "A personal song for someone I care about. Warm, specific, and singable." },
@@ -80,6 +81,8 @@ export default function EasyCreate({ templates, writingConfigured, writingLyrics
   const [idea, setIdea] = useState("");
   const [lyricSource, setLyricSource] = useState<"instrumental" | "own" | "writer">("instrumental");
   const [ownLyrics, setOwnLyrics] = useState("");
+  const [language, setLanguage] = useState("en");
+  const [allTemplates, setAllTemplates] = useState(false);
   const submitLock = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -89,6 +92,8 @@ export default function EasyCreate({ templates, writingConfigured, writingLyrics
   async function submit(raw: string) {
     const text = raw.trim();
     if (!text || submitLock.current || generating) return;
+    const invalid = briefError(text, lyricSource === "own" ? ownLyrics : "");
+    if (invalid) { setError(invalid); return; }
     const needsWriter = lyricSource === "writer" || (lyricSource === "own" && !lyricsHaveWords(ownLyrics));
     if (needsWriter && !writingConfigured) {
       onNeedKeys();
@@ -104,14 +109,13 @@ export default function EasyCreate({ templates, writingConfigured, writingLyrics
     setPack(null);
     setBusy(true);
     try {
-      let next: EasyPack = { idea: text, title: text.slice(0, 64), description: text, lyrics: lyricSource === "own" ? ownLyrics.trim() : "", instrumental: lyricSource === "instrumental" };
+      let next: EasyPack = { language, idea: text, title: text.slice(0, 64), description: text, lyrics: lyricSource === "own" ? ownLyrics.trim() : "", instrumental: lyricSource === "instrumental" };
       if (lyricSource === "writer") {
-        const result = await assistWriting({ action: "generate", idea: text, random: false, language: "en" });
+        const result = await assistWriting({ action: "generate", idea: text, random: false, language });
         if (!lyricsHaveWords(result.lyrics ?? "") || !result.description?.trim()) throw new Error("The writer returned an incomplete draft. Try again.");
-        next = { idea: text, title: result.title.trim(), description: result.description.trim(), lyrics: result.lyrics.trim(), instrumental: false,
+        next = { language, idea: text, title: result.title.trim(), description: [...text].length > FLASH_TEXT_LIMIT ? text : result.description.trim(), lyrics: result.lyrics.trim(), instrumental: false,
           bpm: result.bpm, keyscale: result.keyscale, timesignature: result.timesignature };
       }
-      if (flashTextLength(next.description, next.lyrics) > FLASH_TEXT_LIMIT) throw new Error("Shorten the caption or lyrics to fit 4,096 characters.");
       setPack(next);
       setIdea(text);
       await onCreate(next, keepDraft);
@@ -129,8 +133,13 @@ export default function EasyCreate({ templates, writingConfigured, writingLyrics
   }
 
   function useTemplate(card: TemplateCard) {
-    const text = card.caption;
-    setIdea(text);
+    setIdea(card.caption);
+    setLyricSource(card.instrumental ? "instrumental" : "own");
+    if (isTemplateLyric(ownLyrics)) {
+      setLanguage(card.language ?? "en");
+      setOwnLyrics(card.lyrics ?? "");
+    }
+    setAllTemplates(false);
   }
 
   function startOver() {
@@ -150,16 +159,17 @@ export default function EasyCreate({ templates, writingConfigured, writingLyrics
         <>
           <div className="easy-starters">
             {STARTERS.map((item) => (
-              <button type="button" key={item.label} className="easy-starter" onClick={() => setIdea(item.idea)}>
+              <button type="button" key={item.label} className="easy-starter" onClick={() => { setIdea(item.idea); if (isTemplateLyric(ownLyrics)) { setOwnLyrics(""); setLanguage("en"); } }}>
                 <span>{item.label}</span><i>→</i>
               </button>
             ))}
           </div>
           <div className="easy-templates-head">
-            <strong>Start with a template</strong>
+            <strong>Start with a template</strong>{" "}
+            <button type="button" onClick={() => setAllTemplates(!allTemplates)}>{allTemplates ? "Show fewer" : `See all ${templates.length}`}</button>
           </div>
           <div className="easy-templates">
-            {templates.slice(0, 6).map((card) => (
+            {(allTemplates ? templates : templates.slice(0, 6)).map((card) => (
               <button type="button" key={card.name} className="easy-template" onClick={() => useTemplate(card)}>
                 <img src={card.art} alt="" />
                 <span>
@@ -217,6 +227,7 @@ export default function EasyCreate({ templates, writingConfigured, writingLyrics
           }}
           placeholder={userLine ? "Send again for another take, or change the idea…" : "A techno song about my dog Charlie the Pug…"}
         /></label>
+        {flashTextLength(idea, lyricSource === "own" ? ownLyrics : "") > FLASH_TEXT_LIMIT && <small>Studio keeps the full description and selects phrases for the Flash caption.</small>}
         <label>Vocals<select value={lyricSource} disabled={busy || generating} onChange={event => setLyricSource(event.target.value as typeof lyricSource)}>
           <option value="instrumental">Instrumental</option><option value="own">Vocal song</option><option value="writer">Use configured AI writer</option>
         </select></label>

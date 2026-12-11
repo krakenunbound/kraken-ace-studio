@@ -43,6 +43,7 @@ def write(action: str, *, idea: str = "", random: bool = False, title: str = "",
           voice_slots: dict[str, str] | None = None, voice_snapshots: list[dict] | None = None) -> dict[str, Any]:
     if action not in {"generate", "optimize", "title", "draft_lyrics"}:
         raise ValueError("Unknown writing action")
+    language = {"non": "Old Norse", "sga": "Old Irish"}.get(language, language)
     packed = prepare("writing")
     assigned = voice_profiles.resolve_assigned(voice_slots, voice_snapshots) if voice_slots and action != "title" else {}
     caption = voice_profiles.vocal_caption(description.strip(), assigned)
@@ -75,13 +76,8 @@ def write(action: str, *, idea: str = "", random: bool = False, title: str = "",
         out_lyrics = voice_profiles.voice_section_tags(out_lyrics, assigned)
         if out_description and assigned:
             out_description = voice_profiles.cast_description(out_description, assigned)
-        effective_caption = voice_profiles.vocal_caption(out_description, assigned) if action == "generate" else caption
-        prompt_length = len(effective_caption) + len(voice_profiles.render_sections(out_lyrics, assigned)[0])
-        if prompt_length > ai_guides.PROMPT_MAX_CHARS:
-            raise ValueError(
-                f"The proposed caption and lyrics total {prompt_length:,} characters. "
-                f"Flash accepts {ai_guides.PROMPT_MAX_CHARS:,}. Try a shorter draft."
-            )
+        brief = out_description if action == "generate" else description
+        voice_profiles.fit_caption(brief, assigned, len(voice_profiles.render_sections(out_lyrics, assigned)[0]))
     if metadata:
         log.info("Writing assistant proposed Flash plan settings: %s", metadata)
     return {"lyrics": out_lyrics, "title": out_title, "description": out_description, **metadata}
@@ -99,7 +95,9 @@ def _draft_lyrics(access: dict, description: str, title: str, language: str, out
     if not voice_profiles.is_instrumental(outline):
         raise ValueError("Automatic drafting requires a blank lyric field or a section outline.")
     caption = voice_profiles.vocal_caption(description, assigned)
-    budget = ai_guides.PROMPT_MAX_CHARS - len(caption)
+    # Reserve a concise style paragraph and the full cast when planning a lyric draft.
+    cast_length = len(voice_profiles.vocal_caption("", assigned))
+    budget = ai_guides.PROMPT_MAX_CHARS - min(len(caption), 600 + cast_length)
     if budget <= 0:
         raise ValueError("Shorten the caption or voice directions to leave room for lyrics.")
     prompt = (

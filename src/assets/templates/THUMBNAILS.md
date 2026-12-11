@@ -1,6 +1,6 @@
 # Kraken Ace Studio template artwork
 
-These twelve illustrations were generated for the studio’s template browser. The app uses the 320×320 WebP files in this directory.
+The original twelve illustrations were generated for the studio’s template browser. The expanded catalog also uses the 80s techno, city pop, contemporary folk, cyberpunk, dark techno, drum and bass, EDM, fantasy adventure, orchestra and techno thumbnails from Kraken YuE2 Studio. Related styles share artwork. The app uses the 320×320 WebP files in this directory.
 
 Every image used the same visual constraints: square editorial album-art thumbnail, one strong focal subject, rich cinematic lighting, readable at small size, no words, no lettering, no logo, and no watermark.
 

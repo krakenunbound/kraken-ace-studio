@@ -1,5 +1,13 @@
 export const DEFAULT_LYRICS = "";
 export const FLASH_TEXT_LIMIT = 4096;
+export const BRIEF_LIMIT = 64000;
+
+export function briefError(description: string, lyrics: string) {
+  if ([...description.trim()].length > BRIEF_LIMIT) return "Keep the music description within 64,000 characters.";
+  // Flash validates the rendered lyrics after Studio converts section and singer cues.
+  if ([...lyrics.trim()].length > 24000) return "Keep the editable lyrics within 24,000 characters.";
+  return "";
+}
 export const EMPTY_VOICE_SLOTS = { female: "", male: "", backing: "" };
 export type VoiceSlots = typeof EMPTY_VOICE_SLOTS;
 export type ScoreMode = "off" | "compose" | "follow";

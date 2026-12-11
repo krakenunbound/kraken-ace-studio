@@ -511,6 +511,28 @@ class StudioTest(TestCase):
             description="🎻", lyrics="é" * 4095).model_dump())
         self.assertEqual(4096, prepared["prompt_characters"])
 
+    def test_long_brief_is_saved_and_preview_matches_flash_with_lyrics_and_cast(self):
+        from fastapi.testclient import TestClient
+
+        brief = "Kentucky bluegrass. " + "Mandolin chop and upright bass. " * 900 + "End with solo fiddle."
+        lyrics = "[Verse]\n" + "Along the ridge we roam\n" * 35
+        slots = {"female": "voice-clear-alto"}
+        client = TestClient(main.app)
+        preview = client.post("/api/voices/compile", json={"description": brief, "slots": slots, "lyrics": lyrics.strip()})
+        self.assertEqual(200, preview.status_code)
+        request = main.GenerateRequest(description=brief, lyrics=lyrics, voice_slots=slots)
+        prepared = main.prepare_generation_params(request.model_dump())
+        payload = main.flash_engine.session_payload(prepared)
+        self.assertEqual(brief, prepared["description"])
+        self.assertEqual(lyrics.strip(), payload["lyrics"])
+        self.assertEqual(preview.json()["description"], payload["caption"])
+        for part in ("Kentucky bluegrass.", "End with solo fiddle.", "Female vocal:"):
+            self.assertIn(part, payload["caption"])
+        self.assertLessEqual(len(payload["lyrics"]) + len(payload["caption"]), 4096)
+        instrumental = main.prepare_generation_params(request.model_dump() | {"instrumental": True})
+        self.assertEqual("", instrumental["rendered_lyrics"])
+        self.assertNotIn("Female vocal:", instrumental["generation_description"])
+
     def test_flash_preview_limits_frames_per_request(self) -> None:
         from jobs import Job
         job = Job("one", "flash", {}, audio_frames=48000 * 50)

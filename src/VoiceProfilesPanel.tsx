@@ -50,7 +50,7 @@ export default function VoiceProfilesPanel({ profiles, snapshots, slots, lyrics,
   useEffect(() => {
     if (selectedCast.current !== slots || instrumental) return;
     let current = true;
-    compileVoices({ slots, lyrics, description, snapshots }).then(result => {
+    compileVoices({ slots, lyrics, description, snapshots, instrumental }).then(result => {
       if (!current) return;
       selectedCast.current = null;
       if (typeof result.section_lyrics === "string" && result.section_lyrics !== lyrics) onSectionLyricsChange(result.section_lyrics);
@@ -71,7 +71,7 @@ export default function VoiceProfilesPanel({ profiles, snapshots, slots, lyrics,
   async function showCompiled() {
     setError("");
     try {
-      const result = await compileVoices({ slots, lyrics, description, snapshots });
+      const result = await compileVoices({ slots, lyrics: lyrics.trim(), description: description.trim(), snapshots, instrumental });
       setCompiled(result);
     } catch (reason: any) {
       setError(reason?.message ?? String(reason));
@@ -167,10 +167,10 @@ export default function VoiceProfilesPanel({ profiles, snapshots, slots, lyrics,
               </label>
             ))}
           </div>}
-      {!instrumental && <div className="voice-preview-actions">
-        <button type="button" className="ghost-link" onClick={() => void showCompiled()}>View compiled prompt</button>
-        <small>{assignedNames.female} · {assignedNames.male} · {assignedNames.backing}</small>
-      </div>}
+      <div className="voice-preview-actions">
+        <button type="button" className="ghost-link" onClick={() => void showCompiled()}>Preview Flash input</button>
+        {!instrumental && <small>{assignedNames.female} · {assignedNames.male} · {assignedNames.backing}</small>}
+      </div>
       {compiled && <div className="compiled-prompt"><header><strong>{compiled.applied ? "Flash caption and lyrics" : "Flash input preview"}</strong><button type="button" onClick={() => setCompiled(null)}>✕</button></header><pre>{compiled.description || compiled.preview}</pre><strong>Lyrics</strong><pre>{compiled.rendered_lyrics}</pre><small>{flashTextLength(compiled.description, compiled.rendered_lyrics)} / 4,096 characters</small></div>}
       {error && !managerOpen && <div className="error">{error}</div>}
 

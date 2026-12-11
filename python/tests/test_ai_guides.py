@@ -56,13 +56,14 @@ class AiGuideTests(TestCase):
         self.assertEqual("A♭ major", proposal["keyscale"])
         self.assertEqual(72.5, proposal["bpm"])
 
-    def test_combined_budget_fails_without_cutting_a_word_or_verse(self):
+    def test_writer_keeps_original_brief_and_lyrics_for_local_caption_fitting(self):
         from unittest.mock import patch
 
         raw = "Title: Rain\n\n" + "x" * 2000 + "\n\n[Verse 1]\n" + "y" * 2100
         with patch.object(ai_assist, "prepare", return_value=dict(provider="", model="", key="")), patch.object(ai_assist, "_complete", return_value=raw):
-            with self.assertRaisesRegex(ValueError, "4,096"):
-                ai_assist.write("generate")
+            draft = ai_assist.write("generate")
+        self.assertEqual("x" * 2000, draft["description"])
+        self.assertEqual("[Verse 1]\n" + "y" * 2100, draft["lyrics"])
 
     def test_draft_lyrics_uses_brief_language_outline_and_duration_without_replacing_metadata(self):
         from unittest.mock import patch
@@ -78,7 +79,7 @@ class AiGuideTests(TestCase):
         for expected in ("Home studio", "Dark techno about musical freedom", "[Verse]\n[Chorus]", "zh", "60 seconds"):
             self.assertIn(expected, prompt)
 
-    def test_draft_lyrics_refuses_disabled_writing_authored_words_or_exhausted_budget_before_call(self):
+    def test_draft_lyrics_refuses_disabled_writing_or_authored_words_before_call(self):
         from tempfile import TemporaryDirectory
         from unittest.mock import patch
 
@@ -88,9 +89,17 @@ class AiGuideTests(TestCase):
             with patch.object(ai_assist, "prepare", return_value={}):
                 with self.assertRaisesRegex(ValueError, "blank lyric"):
                     ai_assist.write("draft_lyrics", description="My song", lyrics="Already wrote this")
-                with self.assertRaisesRegex(ValueError, "leave room"):
-                    ai_assist.write("draft_lyrics", description="x" * 4096)
             complete.assert_not_called()
+
+    def test_writer_reads_complete_long_brief_in_requested_historical_language(self):
+        from unittest.mock import patch
+
+        brief = "Low drum. " * 1000 + "End with a bowed lyre."
+        access = {"provider": "", "model": "", "key": ""}
+        with patch.object(ai_assist, "prepare", return_value=access), patch.object(ai_assist, "_complete", return_value="[Verse]\nDeyr fé") as complete:
+            ai_assist.write("draft_lyrics", description=brief, language="non")
+        self.assertIn(brief, complete.call_args.args[-1])
+        self.assertIn("Old Norse", complete.call_args.args[-1])
 
     def test_draft_lyrics_rejects_unusable_response_and_reserves_selected_voice_space(self):
         from unittest.mock import patch
