@@ -7,9 +7,22 @@ from collections import deque
 from pathlib import Path
 
 
+def keep_studio_entry(record: logging.LogRecord) -> bool:
+    # HTTPX reports even successful background reads at INFO. Match its
+    # structured response record so warnings and failed polls remain visible.
+    if record.name == "httpx" and record.levelno == logging.INFO and record.msg == 'HTTP Request: %s %s "%s %d %s"':
+        args = record.args
+        if isinstance(args, tuple) and len(args) == 5:
+            method, _, _, status, _ = args
+            if method == "GET" and isinstance(status, int) and 200 <= status < 300:
+                return False
+    return True
+
+
 class RingHandler(logging.Handler):
     def __init__(self, capacity: int = 3000) -> None:
         super().__init__()
+        self.addFilter(keep_studio_entry)
         self._items: deque[dict] = deque(maxlen=capacity)
         self._lock = threading.Lock()
         self._next_id = 0

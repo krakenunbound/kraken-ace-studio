@@ -1214,9 +1214,9 @@ def extract_stems(job: Job) -> dict:
                 worker.kill()
             for raw in worker.stdout:
                 line = raw.strip()
-                if line:
-                    log.info("[stems] %s", line)
                 match = re.search(r"STEM_PROGRESS\s+(\d{1,3})", line)
+                if line and not (match and match.group(0) == line):
+                    log.info("[stems] %s", line)
                 if match:
                     fraction = min(1.0, int(match.group(1)) / 100)
                     job.progress, job.stage_progress = 0.08 + 0.88 * fraction, fraction
