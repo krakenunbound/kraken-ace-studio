@@ -10,7 +10,7 @@ Kraken Ace Studio is a Windows desktop app for making songs with [ACE Music](htt
 
 **Radio** plays your library with a ten-band equalizer and synchronized lyrics.
 
-![Radio playing We are the music with the Rock EQ preset and karaoke waiting for the vocals](docs/images/radio.png)
+![Radio playing We are the music with the Rock EQ preset and karaoke highlighting the sung words](docs/images/radio.png)
 
 **Multitrack Studio** lets you edit separated stems alongside the original mix.
 
