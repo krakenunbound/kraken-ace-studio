@@ -2,6 +2,20 @@
 
 Kraken Ace Studio is a Windows desktop app for making songs with [ACE Music](https://acemusic.ai). Flash generates the music locally. Studio can also separate stems, transcribe vocals, mix tracks and generate sound effects. Local sound effects are **Powered by Stability AI**.
 
+## Screenshots
+
+**Create** a song from a description, section-tagged lyrics and a vocal profile.
+
+![Create page with a smoky mezzo voice selected, metal lyrics and live generation progress](docs/images/create-song.png)
+
+**Radio** plays your library with a ten-band equalizer and synchronized lyrics.
+
+![Radio playing We are the music with the Rock EQ preset and karaoke highlighting the sung words](docs/images/radio.png)
+
+**Multitrack Studio** lets you edit separated stems alongside the original mix.
+
+![Studio timeline with vocal, drum, bass, guitar and piano lanes](docs/images/multitrack-studio.png)
+
 ## Build and launch on Windows
 
 Use Windows x64, a supported NVIDIA GPU for Flash, Python 3.11 with the Windows Python launcher, Git, Node.js 22.12 or newer, Rust with the MSVC toolchain, Visual Studio C++ Build Tools and the WebView2 Runtime. See the [Tauri Windows prerequisites](https://v2.tauri.app/start/prerequisites/) for the build toolchain.
